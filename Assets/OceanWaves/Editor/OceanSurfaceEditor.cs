@@ -77,7 +77,7 @@ namespace OceanWaves
                 if (entry.isExpanded)
                 {
                     EditorGUILayout.PropertyField(entry.FindPropertyRelative("weight"),
-                        new GUIContent("Weight", "Multiplies this layer's vertical displacement."));
+                        new GUIContent("Weight", "Scales this layer's surface displacement."));
                     if (layer.objectReferenceValue is WaveLayer settings)
                     {
                         EditorGUILayout.LabelField("Layer Asset Settings", EditorStyles.miniBoldLabel);

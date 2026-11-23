@@ -159,6 +159,9 @@ MonoBehaviour:
     - layer: {fileID: 11400000, guid: 8cd1687f738674661ba844ae85c3c7ca, type: 2}
       enabled: 0
       weight: 1
+    - layer: {fileID: 11400000, guid: a3171d8dd59894236a4a7787c8fd48ab, type: 2}
+      enabled: 0
+      weight: 1
 --- !u!23 &58086991
 MeshRenderer:
   m_ObjectHideFlags: 0

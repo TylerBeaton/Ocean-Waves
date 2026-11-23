@@ -35,10 +35,14 @@ namespace OceanWaves
             float simulationTime = Application.IsPlaying(gameObject) ? Time.time : 0f;
             Matrix4x4 localToWorld = transform.localToWorldMatrix;
             Matrix4x4 worldToLocal = transform.worldToLocalMatrix;
+            float neutralHeight = transform.position.y + baseHeightOffset;
+            float horizontalScale = waveLayers.GetHorizontalScale();
             for (int index = 0; index < vertices.Length; index++)
             {
                 Vector3 worldPoint = localToWorld.MultiplyPoint3x4(samplePositions[index]);
-                worldPoint.y = SampleHeight(worldPoint, simulationTime);
+                var referenceXZ = new Vector2(worldPoint.x, worldPoint.z);
+                worldPoint.y = neutralHeight;
+                worldPoint += waveLayers.SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale);
                 vertices[index] = worldToLocal.MultiplyPoint3x4(worldPoint);
             }
 
