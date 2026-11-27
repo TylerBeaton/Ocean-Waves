@@ -84,6 +84,86 @@ namespace OceanWaves
             return components;
         }
 
+        /// <summary>
+        /// Synthesizes finite-depth TMA (Texel-Marsen-Arsloe) spectral wave components by applying the
+        /// Kitaigorodskii / Bouws et al. (1985) depth attenuation factor Phi(omega_h) to a JONSWAP spectrum,
+        /// solving exact finite-depth dispersion omega^2 = g * k * tanh(k * h), and computing shallow-water
+        /// horizontal orbital velocity scaling coth(k * h).
+        /// </summary>
+        public static SpectralWaveComponent[] CreateFiniteDepthSpectrum(
+            float deepWaterSignificantWaveHeight,
+            float peakPeriod,
+            float peakEnhancement,
+            float waterDepth,
+            float headingDegrees,
+            float directionalSpread,
+            float steepness,
+            int componentCount,
+            int seed)
+        {
+            int count = Mathf.Clamp(componentCount, MinimumComponentCount, MaximumComponentCount);
+            float safeHm0 = Mathf.Max(0f, deepWaterSignificantWaveHeight);
+            float safeTp = Mathf.Max(MinimumPeakPeriod, peakPeriod);
+            double gamma = Math.Max(1.0, peakEnhancement);
+            float safeDepth = Mathf.Max(0.1f, waterDepth);
+            double spreadExponent = Mathf.Clamp(directionalSpread, MinimumDirectionalSpread, MaximumDirectionalSpread);
+            float clampedSteepness = Mathf.Clamp01(steepness);
+
+            var random = new System.Random(seed);
+            var rawBaseWeights = new double[count];
+            var depthFactors = new double[count];
+            var waveNumbers = new float[count];
+            var angularFrequencies = new float[count];
+            var orbitalScales = new float[count];
+            var directions = new Vector2[count];
+            var phases = new float[count];
+
+            double binWidth = (MaximumFrequencyRatio - MinimumFrequencyRatio) / count;
+            double totalBaseWeight = 0.0;
+
+            for (int i = 0; i < count; i++)
+            {
+                double frequencyRatio = MinimumFrequencyRatio + (i + random.NextDouble()) * binWidth;
+                double baseWeight = RelativeDensity(frequencyRatio, gamma) * binWidth;
+                totalBaseWeight += baseWeight;
+                rawBaseWeights[i] = baseWeight;
+
+                double angularFrequency = 2.0 * Math.PI * frequencyRatio / safeTp;
+                double phi = WaveDispersion.TmaDepthFactor(angularFrequency, safeDepth);
+                depthFactors[i] = phi;
+
+                float k = WaveDispersion.SolveWaveNumber((float)angularFrequency, safeDepth);
+                double offsetRadians = SampleCosinePowerOffset(random, spreadExponent);
+                double azimuth = headingDegrees * Math.PI / 180.0 + offsetRadians;
+
+                waveNumbers[i] = k;
+                angularFrequencies[i] = (float)angularFrequency;
+                orbitalScales[i] = WaveDispersion.HorizontalOrbitalScale(k, safeDepth);
+                directions[i] = new Vector2((float)Math.Sin(azimuth), (float)Math.Cos(azimuth));
+                phases[i] = (float)(2.0 * Math.PI * random.NextDouble());
+            }
+
+            // Normalize the unattenuated deep-water JONSWAP energy to deepWaterSignificantWaveHeight,
+            // then attenuate each bin by Phi(omega_h) so shallow water naturally limits wave energy.
+            double baseScale = totalBaseWeight > 0.0 ? safeHm0 / (4.0 * Math.Sqrt(totalBaseWeight)) : 0.0;
+            var components = new SpectralWaveComponent[count];
+            for (int i = 0; i < count; i++)
+            {
+                float amplitude = (float)(Math.Sqrt(2.0 * rawBaseWeights[i] * depthFactors[i]) * baseScale);
+                float horizontalAmplitude = clampedSteepness * amplitude;
+                components[i] = new SpectralWaveComponent(
+                    amplitude,
+                    horizontalAmplitude,
+                    waveNumbers[i],
+                    angularFrequencies[i],
+                    directions[i],
+                    phases[i],
+                    orbitalScales[i]);
+            }
+
+            return components;
+        }
+
         public static float ComputeHorizontalSlopeBound(SpectralWaveComponent[] components)
         {
             if (components == null)
@@ -166,8 +246,8 @@ namespace OceanWaves
                 }
                 else
                 {
-                    // Linear Airy deep-water orbital velocity.
-                    float hSpeed = c.Amplitude * c.AngularFrequency * sinP;
+                    // Linear Airy orbital velocity (scales by coth(k * h) in finite water depth).
+                    float hSpeed = c.Amplitude * c.AngularFrequency * c.HorizontalOrbitalScale * sinP;
                     sample.Velocity += new Vector3(c.Direction.x * hSpeed, vy, c.Direction.y * hSpeed);
                 }
             }

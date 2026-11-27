@@ -10,6 +10,7 @@ namespace OceanWaves
         public readonly float AngularFrequency;
         public readonly Vector2 Direction;
         public readonly float PhaseOffsetRadians;
+        public readonly float HorizontalOrbitalScale;
 
         public SpectralWaveComponent(
             float amplitude,
@@ -17,7 +18,8 @@ namespace OceanWaves
             float waveNumber,
             float angularFrequency,
             Vector2 direction,
-            float phaseOffsetRadians)
+            float phaseOffsetRadians,
+            float horizontalOrbitalScale = 1f)
         {
             Amplitude = amplitude;
             HorizontalAmplitude = horizontalAmplitude;
@@ -25,6 +27,7 @@ namespace OceanWaves
             AngularFrequency = angularFrequency;
             Direction = direction;
             PhaseOffsetRadians = phaseOffsetRadians;
+            HorizontalOrbitalScale = horizontalOrbitalScale;
         }
 
         public float HorizontalSlopeBound => WaveNumber * HorizontalAmplitude;
