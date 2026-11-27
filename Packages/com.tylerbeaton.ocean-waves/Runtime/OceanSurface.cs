@@ -10,12 +10,35 @@ namespace OceanWaves
         private const int Resolution = 97;
 
         [SerializeField] private float baseHeightOffset;
+        [SerializeField, Min(0.1f)] private float defaultWaterDepth = 1000f;
+        [SerializeField] private BathymetryProvider bathymetry;
         [SerializeField] private WaveLayerStack waveLayers = new WaveLayerStack();
 
         private MeshFilter meshFilter;
         private Mesh mesh;
         private Vector3[] samplePositions;
         private Vector3[] vertices;
+
+        public float NeutralWaterlineY => transform.position.y + baseHeightOffset;
+
+        public float DefaultWaterDepth => Mathf.Max(0.1f, defaultWaterDepth);
+
+        public BathymetryProvider Bathymetry => bathymetry;
+
+        public void SetBathymetryProvider(BathymetryProvider provider) => bathymetry = provider;
+
+        /// <summary>
+        /// Samples local still-water depth (in metres) at a world-space XZ coordinate using the assigned
+        /// BathymetryProvider, or DefaultWaterDepth when none is assigned.
+        /// </summary>
+        public float SampleWaterDepth(Vector3 worldPosition)
+        {
+            if (bathymetry != null)
+            {
+                return Mathf.Max(0f, bathymetry.SampleWaterDepth(new Vector2(worldPosition.x, worldPosition.z)));
+            }
+            return DefaultWaterDepth;
+        }
 
         /// <summary>
         /// Applies a SeaStatePreset to this surface by copying its layer entries so surface-level

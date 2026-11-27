@@ -23,6 +23,8 @@ namespace OceanWaves
         {
             serializedObject.Update();
             EditorGUILayout.PropertyField(serializedObject.FindProperty("baseHeightOffset"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("defaultWaterDepth"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("bathymetry"));
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Wave Layers", EditorStyles.boldLabel);
 
