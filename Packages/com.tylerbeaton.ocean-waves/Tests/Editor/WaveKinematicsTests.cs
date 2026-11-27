@@ -206,6 +206,120 @@ namespace OceanWaves.Tests
             }
         }
 
+        [Test]
+        public void GerstnerWaveLayer_MultiTrain_SuperposesDisplacementAndSlopeBound()
+        {
+            var singleA = ScriptableObject.CreateInstance<GerstnerWaveLayer>();
+            var singleB = ScriptableObject.CreateInstance<GerstnerWaveLayer>();
+            var multi = ScriptableObject.CreateInstance<GerstnerWaveLayer>();
+            try
+            {
+                SetGerstnerWaves(singleA, new GerstnerWaveComponent(0.7f, 18f, 0.8f, 20f, 0.3f));
+                SetGerstnerWaves(singleB, new GerstnerWaveComponent(0.45f, 11f, 0.6f, -55f, 1.1f));
+                SetGerstnerWaves(multi,
+                    new GerstnerWaveComponent(0.7f, 18f, 0.8f, 20f, 0.3f),
+                    new GerstnerWaveComponent(0.45f, 11f, 0.6f, -55f, 1.1f));
+
+                Assert.That(multi.HorizontalSlopeBound,
+                    Is.EqualTo(singleA.HorizontalSlopeBound + singleB.HorizontalSlopeBound).Within(1e-5f));
+
+                var xz = new Vector2(4.2f, -7.8f);
+                float t = 1.9f;
+                Assert.That(multi.SampleDisplacement(xz, t),
+                    Is.EqualTo(singleA.SampleDisplacement(xz, t) + singleB.SampleDisplacement(xz, t)).Within(1e-5f));
+                Assert.That(
+                    Vector2.Distance(
+                        multi.SampleHorizontalDisplacement(xz, t),
+                        singleA.SampleHorizontalDisplacement(xz, t) + singleB.SampleHorizontalDisplacement(xz, t)),
+                    Is.LessThan(1e-5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(singleA);
+                Object.DestroyImmediate(singleB);
+                Object.DestroyImmediate(multi);
+            }
+        }
+
+        [Test]
+        public void GerstnerWaveLayer_MultiTrain_NormalAndVelocityMatchFiniteDifferences()
+        {
+            var multi = ScriptableObject.CreateInstance<GerstnerWaveLayer>();
+            SetGerstnerWaves(multi,
+                new GerstnerWaveComponent(0.8f, 16f, 0.85f, 25f, 0.2f),
+                new GerstnerWaveComponent(0.5f, 9f, 0.75f, 110f, 1.4f),
+                new GerstnerWaveComponent(0.3f, 6f, 0.6f, -40f, 2.7f));
+            var go = CreateSurfaceWithLayers((multi, 1.5f));
+            try
+            {
+                var surface = go.GetComponent<OceanSurface>();
+                float t = 2.15f;
+                var p = new Vector3(-3.8f, 0f, 6.4f);
+
+                WaveSample s = surface.Sample(p, t);
+                Vector3 fdNormal = ComputeFiniteDifferenceNormal(surface, p, t);
+                Assert.That(s.Height, Is.EqualTo(surface.SampleHeight(p, t)).Within(1e-5f));
+                Assert.That(Vector3.Angle(s.Normal, fdNormal), Is.LessThan(0.15f),
+                    $"Multi-train Gerstner normal mismatch: analytic={s.Normal}, fd={fdNormal}");
+
+                var refXZ = new Vector2(2.3f, -5.1f);
+                const float dt = 0.001f;
+                WaveLayerStack stack = GetStack(surface);
+                float hScale = stack.GetHorizontalScale();
+
+                Vector3 pNow = new Vector3(refXZ.x, 0f, refXZ.y) + stack.SampleOffsetAtReference(refXZ, t, hScale);
+                Vector3 pPlus = new Vector3(refXZ.x, 0f, refXZ.y) + stack.SampleOffsetAtReference(refXZ, t + dt, hScale);
+                Vector3 pMinus = new Vector3(refXZ.x, 0f, refXZ.y) + stack.SampleOffsetAtReference(refXZ, t - dt, hScale);
+                Vector3 fdVelocity = (pPlus - pMinus) / (2f * dt);
+
+                WaveSample sampleAtParticle = surface.Sample(pNow, t);
+                Assert.That(Vector3.Distance(sampleAtParticle.Velocity, fdVelocity), Is.LessThan(2e-3f),
+                    $"Multi-train Gerstner velocity mismatch: analytic={sampleAtParticle.Velocity}, fd={fdVelocity}");
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(multi);
+            }
+        }
+
+        [Test]
+        public void GerstnerWaveLayer_EmptyWaveArray_ReturnsZero()
+        {
+            var layer = ScriptableObject.CreateInstance<GerstnerWaveLayer>();
+            try
+            {
+                SetGerstnerWaves(layer);
+                Assert.That(layer.HorizontalSlopeBound, Is.EqualTo(0f));
+                Assert.That(layer.SampleDisplacement(new Vector2(3f, 4f), 1f), Is.EqualTo(0f));
+                Assert.That(layer.SampleHorizontalDisplacement(new Vector2(3f, 4f), 1f), Is.EqualTo(Vector2.zero));
+                WaveLayerSample k = layer.SampleKinematics(new Vector2(3f, 4f), 1f);
+                Assert.That(k.VerticalDisplacement, Is.EqualTo(0f));
+                Assert.That(k.Velocity, Is.EqualTo(Vector3.zero));
+            }
+            finally
+            {
+                Object.DestroyImmediate(layer);
+            }
+        }
+
+        private static void SetGerstnerWaves(GerstnerWaveLayer layer, params GerstnerWaveComponent[] components)
+        {
+            using var so = new SerializedObject(layer);
+            var waves = so.FindProperty("waves");
+            waves.arraySize = components.Length;
+            for (int i = 0; i < components.Length; i++)
+            {
+                var elem = waves.GetArrayElementAtIndex(i);
+                elem.FindPropertyRelative("amplitude").floatValue = components[i].amplitude;
+                elem.FindPropertyRelative("wavelength").floatValue = components[i].wavelength;
+                elem.FindPropertyRelative("steepness").floatValue = components[i].steepness;
+                elem.FindPropertyRelative("travelHeading").floatValue = components[i].travelHeading;
+                elem.FindPropertyRelative("phaseOffsetRadians").floatValue = components[i].phaseOffsetRadians;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         private static GameObject CreateSurfaceWithLayers(params (WaveLayer layer, float weight)[] layers)
         {
             var go = new GameObject("TestOceanSurface");

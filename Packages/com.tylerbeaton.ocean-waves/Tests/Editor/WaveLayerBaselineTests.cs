@@ -35,7 +35,8 @@ namespace OceanWaves.Tests
             {
                 using (var so = new SerializedObject(layer))
                 {
-                    so.FindProperty("steepness").floatValue = 0f;
+                    var w0 = so.FindProperty("waves").GetArrayElementAtIndex(0);
+                    w0.FindPropertyRelative("steepness").floatValue = 0f;
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
 
@@ -57,11 +58,12 @@ namespace OceanWaves.Tests
                 const float wavelength = 16f;
                 using (var so = new SerializedObject(layer))
                 {
-                    so.FindProperty("amplitude").floatValue = 1.0f;
-                    so.FindProperty("wavelength").floatValue = wavelength;
-                    so.FindProperty("steepness").floatValue = 0.5f;
-                    so.FindProperty("travelHeading").floatValue = 0f; // +Z
-                    so.FindProperty("phaseOffsetRadians").floatValue = 0f;
+                    var w0 = so.FindProperty("waves").GetArrayElementAtIndex(0);
+                    w0.FindPropertyRelative("amplitude").floatValue = 1.0f;
+                    w0.FindPropertyRelative("wavelength").floatValue = wavelength;
+                    w0.FindPropertyRelative("steepness").floatValue = 0.5f;
+                    w0.FindPropertyRelative("travelHeading").floatValue = 0f; // +Z
+                    w0.FindPropertyRelative("phaseOffsetRadians").floatValue = 0f;
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
 

@@ -12,8 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 56d108df4444c40ba9d942929c3d22b8, type: 3}
   m_Name: Gerstner Swell
   m_EditorClassIdentifier: OceanWaves::OceanWaves.GerstnerWaveLayer
-  amplitude: 0.8
-  wavelength: 14
-  steepness: 0.9
-  travelHeading: 35
-  phaseOffsetRadians: 0
+  waves:
+  - amplitude: 0.8
+    wavelength: 14
+    steepness: 0.9
+    travelHeading: 35
+    phaseOffsetRadians: 0
