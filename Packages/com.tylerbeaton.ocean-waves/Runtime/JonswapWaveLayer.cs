@@ -3,35 +3,25 @@ using UnityEngine;
 namespace OceanWaves
 {
     [CreateAssetMenu(menuName = "Ocean Waves/Wave Layers/JONSWAP", fileName = "JONSWAP Wave Layer")]
-    public sealed class JonswapWaveLayer : WaveLayer
+    public sealed class JonswapWaveLayer : SpectralWaveLayer
     {
+        [Header("JONSWAP Spectrum")]
         [SerializeField, Min(0f)] private float significantWaveHeight = 1.2f;
         [SerializeField, Min(JonswapSpectrum.MinimumPeakPeriod)] private float peakPeriod = 3.6f;
-        [SerializeField, Tooltip("Travel direction in degrees clockwise from world +Z toward +X.")]
-        private float travelHeading = 25f;
-        [SerializeField] private int seed = 10;
+        [SerializeField, Range(1f, 7f), Tooltip("Peak enhancement factor (gamma). 3.3 = standard North Sea developing wind sea; 1.0 = Pierson-Moskowitz.")]
+        private float peakEnhancement = 3.3f;
 
-        private WaveComponent[] waves;
-
-        public override float SampleDisplacement(Vector2 worldXZ, float simulationTime)
+        protected override SpectralWaveComponent[] BuildComponents()
         {
-            return WaveSampler.SampleDisplacement(worldXZ, simulationTime, GetWaves());
-        }
-
-        public override WaveLayerSample SampleKinematics(Vector2 referenceXZ, float simulationTime)
-        {
-            return WaveSampler.SampleKinematics(referenceXZ, simulationTime, GetWaves());
-        }
-
-        private WaveComponent[] GetWaves()
-        {
-            return waves ??= JonswapSpectrum.CreateWaves(
+            return SpectralWaveSynthesis.CreateDeepWaterSpectrum(
                 Mathf.Max(0f, significantWaveHeight),
                 Mathf.Max(JonswapSpectrum.MinimumPeakPeriod, peakPeriod),
+                peakEnhancement,
                 travelHeading,
+                directionalSpread,
+                steepness,
+                componentCount,
                 seed);
         }
-
-        private void OnValidate() => waves = null;
     }
 }
