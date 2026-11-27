@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-6812363705908340988
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56d108df4444c40ba9d942929c3d22b8, type: 3}
+  m_Name: Storm Cross Swell
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.GerstnerWaveLayer
+  waves:
+  - amplitude: 0.9
+    wavelength: 28
+    steepness: 0.75
+    travelHeading: -25
+    phaseOffsetRadians: 0.4
+--- !u!114 &-3171283114174754208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ee915ec7e3784d66b125774c47d2a1e, type: 3}
+  m_Name: Storm Wind Sea
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.JonswapWaveLayer
+  travelHeading: 35
+  directionalSpread: 6
+  steepness: 0.55
+  componentCount: 32
+  seed: 606
+  significantWaveHeight: 4.2
+  peakPeriod: 8
+  peakEnhancement: 4
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a89626455f26a2d4d9fc030c17168709, type: 3}
+  m_Name: Douglas 6 - Very Rough Storm
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.SeaStatePreset
+  description: 'Douglas Sea Scale 6 (Very Rough): steep developing storm sea (JONSWAP
+    Hm0 = 4.2 m, Tp = 8.0 s, gamma = 4.0) with a crossing Gerstner storm swell.'
+  waveLayers:
+    entries:
+    - layer: {fileID: -3171283114174754208}
+      enabled: 1
+      weight: 1
+    - layer: {fileID: -6812363705908340988}
+      enabled: 1
+      weight: 0.7
