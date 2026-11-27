@@ -4,7 +4,8 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "OceanWaves"
+        "OceanWaves",
+        "OceanWaves.Editor"
     ],
     "includePlatforms": [
         "Editor"

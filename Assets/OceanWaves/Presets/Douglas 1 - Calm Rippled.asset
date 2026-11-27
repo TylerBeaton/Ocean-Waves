@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-1879954173705765854
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 98611d7faf0b3be4883849ef1cdad93e, type: 3}
+  m_Name: Calm Rippled PM
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.PiersonMoskowitzWaveLayer
+  travelHeading: 15
+  directionalSpread: 12
+  steepness: 0.15
+  componentCount: 32
+  seed: 101
+  parameterMode: 0
+  windSpeed: 2.8
+  significantWaveHeight: 1.5
+  peakPeriod: 5.5
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a89626455f26a2d4d9fc030c17168709, type: 3}
+  m_Name: Douglas 1 - Calm Rippled
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.SeaStatePreset
+  description: 'Douglas Sea Scale 1 (Calm / Rippled): light air fully developed sea
+    (U10 = 2.8 m/s, Hm0 ~ 0.17 m).'
+  waveLayers:
+    entries:
+    - layer: {fileID: -1879954173705765854}
+      enabled: 1
+      weight: 1

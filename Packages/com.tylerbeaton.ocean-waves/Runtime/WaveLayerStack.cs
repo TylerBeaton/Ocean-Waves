@@ -47,6 +47,20 @@ namespace OceanWaves
 
         [SerializeField] private Entry[] entries = Array.Empty<Entry>();
 
+        public int EntryCount => entries != null ? entries.Length : 0;
+
+        public void CopyFrom(WaveLayerStack source)
+        {
+            if (source == null || source.entries == null || source.entries.Length == 0)
+            {
+                entries = Array.Empty<Entry>();
+                return;
+            }
+
+            entries = new Entry[source.entries.Length];
+            Array.Copy(source.entries, entries, source.entries.Length);
+        }
+
         public float SampleDisplacement(Vector2 worldXZ, float simulationTime)
         {
             float horizontalScale = GetHorizontalScale();

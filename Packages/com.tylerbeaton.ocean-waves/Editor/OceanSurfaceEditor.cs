@@ -32,9 +32,22 @@ namespace OceanWaves
             }
 
             ApplyChanges();
-            if (GUILayout.Button("Add Layer…"))
+            using (new EditorGUILayout.HorizontalScope())
             {
-                ShowAddMenu();
+                if (GUILayout.Button("Add Layer…"))
+                {
+                    ShowAddMenu();
+                }
+
+                if (GUILayout.Button("Apply Preset…"))
+                {
+                    ShowPresetMenu();
+                }
+
+                if (GUILayout.Button("Save Preset…", GUILayout.Width(96f)))
+                {
+                    SaveCurrentAsPreset();
+                }
             }
         }
 
@@ -90,6 +103,78 @@ namespace OceanWaves
                     }
                 }
             }
+        }
+
+        private void ShowPresetMenu()
+        {
+            var menu = new GenericMenu();
+            string[] guids = AssetDatabase.FindAssets("t:SeaStatePreset");
+            var presets = guids
+                .Select(guid => AssetDatabase.LoadAssetAtPath<SeaStatePreset>(AssetDatabase.GUIDToAssetPath(guid)))
+                .Where(preset => preset != null)
+                .OrderBy(preset => preset.name)
+                .ToArray();
+
+            if (presets.Length == 0)
+            {
+                menu.AddDisabledItem(new GUIContent("No Sea State Presets Found"));
+            }
+            else
+            {
+                foreach (var preset in presets)
+                {
+                    var captured = preset;
+                    menu.AddItem(new GUIContent(captured.name), false, () => ApplyPreset(captured));
+                }
+            }
+
+            menu.AddSeparator("");
+            menu.AddItem(new GUIContent("Generate Starter Sea State Presets"), false, SeaStatePresetGenerator.GenerateStarterPresets);
+            menu.ShowAsContext();
+        }
+
+        private void ApplyPreset(SeaStatePreset preset)
+        {
+            var surface = (OceanSurface)target;
+            Undo.RecordObject(surface, $"Apply Sea State Preset ({preset.name})");
+            surface.ApplyPreset(preset);
+            EditorUtility.SetDirty(surface);
+            serializedObject.Update();
+            WaveLayerAssetEditor.RefreshPreview();
+        }
+
+        private void SaveCurrentAsPreset()
+        {
+            string defaultFolder = AssetDatabase.IsValidFolder("Assets/OceanWaves/Presets")
+                ? "Assets/OceanWaves/Presets"
+                : "Assets";
+            string path = EditorUtility.SaveFilePanelInProject(
+                "Save Sea State Preset", "Custom Sea State", "asset",
+                "Choose where to save the Sea State Preset.", defaultFolder);
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            var preset = CreateInstance<SeaStatePreset>();
+            using (var presetSo = new SerializedObject(preset))
+            {
+                var dstEntries = presetSo.FindProperty("waveLayers.entries");
+                dstEntries.arraySize = entries.arraySize;
+                for (int i = 0; i < entries.arraySize; i++)
+                {
+                    var src = entries.GetArrayElementAtIndex(i);
+                    var dst = dstEntries.GetArrayElementAtIndex(i);
+                    dst.FindPropertyRelative("layer").objectReferenceValue = src.FindPropertyRelative("layer").objectReferenceValue;
+                    dst.FindPropertyRelative("enabled").boolValue = src.FindPropertyRelative("enabled").boolValue;
+                    dst.FindPropertyRelative("weight").floatValue = src.FindPropertyRelative("weight").floatValue;
+                }
+                presetSo.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            AssetDatabase.CreateAsset(preset, AssetDatabase.GenerateUniqueAssetPath(path));
+            AssetDatabase.SaveAssets();
+            EditorGUIUtility.PingObject(preset);
         }
 
         private void ShowAddMenu()

@@ -17,6 +17,24 @@ namespace OceanWaves
         private Vector3[] samplePositions;
         private Vector3[] vertices;
 
+        /// <summary>
+        /// Applies a SeaStatePreset to this surface by copying its layer entries so surface-level
+        /// weight and enable edits do not mutate the preset asset.
+        /// </summary>
+        public void ApplyPreset(SeaStatePreset preset)
+        {
+            if (preset == null || preset.WaveLayers == null)
+            {
+                return;
+            }
+
+            waveLayers.CopyFrom(preset.WaveLayers);
+            if (mesh != null && vertices != null)
+            {
+                Update();
+            }
+        }
+
         public float SampleHeight(Vector3 worldPosition, float simulationTime)
         {
             var worldXZ = new Vector2(worldPosition.x, worldPosition.z);
