@@ -15,13 +15,21 @@ namespace OceanWaves
 
         public override float SampleDisplacement(Vector2 worldXZ, float simulationTime)
         {
-            var components = waves ??= JonswapSpectrum.CreateWaves(
+            return WaveSampler.SampleDisplacement(worldXZ, simulationTime, GetWaves());
+        }
+
+        public override WaveLayerSample SampleKinematics(Vector2 referenceXZ, float simulationTime)
+        {
+            return WaveSampler.SampleKinematics(referenceXZ, simulationTime, GetWaves());
+        }
+
+        private WaveComponent[] GetWaves()
+        {
+            return waves ??= JonswapSpectrum.CreateWaves(
                 Mathf.Max(0f, significantWaveHeight),
                 Mathf.Max(JonswapSpectrum.MinimumPeakPeriod, peakPeriod),
                 travelHeading,
                 seed);
-
-            return WaveSampler.SampleDisplacement(worldXZ, simulationTime, components);
         }
 
         private void OnValidate() => waves = null;

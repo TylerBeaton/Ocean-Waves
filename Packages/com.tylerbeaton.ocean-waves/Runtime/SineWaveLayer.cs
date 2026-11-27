@@ -14,5 +14,10 @@ namespace OceanWaves
         {
             return WaveSampler.SampleDisplacement(worldXZ, simulationTime, waves);
         }
+
+        public override WaveLayerSample SampleKinematics(Vector2 referenceXZ, float simulationTime)
+        {
+            return WaveSampler.SampleKinematics(referenceXZ, simulationTime, waves);
+        }
     }
 }

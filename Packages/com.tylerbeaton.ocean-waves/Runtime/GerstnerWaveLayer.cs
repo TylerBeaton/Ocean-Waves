@@ -42,6 +42,35 @@ namespace OceanWaves
             return direction * offset;
         }
 
+        public override WaveLayerSample SampleKinematics(Vector2 referenceXZ, float simulationTime)
+        {
+            Vector2 direction = Direction;
+            float k = WaveNumber;
+            float angularFrequency = Mathf.Sqrt(Gravity * k);
+            float phase = k * Vector2.Dot(referenceXZ, direction) - angularFrequency * simulationTime + phaseOffsetRadians;
+
+            float sinP = Mathf.Sin(phase);
+            float cosP = Mathf.Cos(phase);
+            float amp = Amplitude;
+            float hAmp = HorizontalAmplitude;
+
+            float horizontalDerivScale = -hAmp * k * cosP;
+            float horizontalSpeed = hAmp * angularFrequency * cosP;
+
+            return new WaveLayerSample
+            {
+                VerticalDisplacement = amp * cosP,
+                HorizontalDisplacement = direction * (-hAmp * sinP),
+                VerticalSlope = direction * (-amp * k * sinP),
+                HorizontalDerivativeX = direction * (horizontalDerivScale * direction.x),
+                HorizontalDerivativeZ = direction * (horizontalDerivScale * direction.y),
+                Velocity = new Vector3(
+                    direction.x * horizontalSpeed,
+                    amp * angularFrequency * sinP,
+                    direction.y * horizontalSpeed)
+            };
+        }
+
         private float Phase(Vector2 referenceXZ, float time, Vector2 direction)
         {
             float k = WaveNumber;
