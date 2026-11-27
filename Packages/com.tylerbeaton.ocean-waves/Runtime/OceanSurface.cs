@@ -23,6 +23,17 @@ namespace OceanWaves
             return transform.position.y + baseHeightOffset + waveLayers.SampleDisplacement(worldXZ, simulationTime);
         }
 
+        /// <summary>
+        /// Samples exact world-space surface height, unit upward normal, and orbital water velocity
+        /// at a fixed world-space XZ coordinate and simulation time.
+        /// </summary>
+        public WaveSample Sample(Vector3 worldPosition, float simulationTime)
+        {
+            var worldXZ = new Vector2(worldPosition.x, worldPosition.z);
+            float neutralHeight = transform.position.y + baseHeightOffset;
+            return waveLayers.Sample(worldXZ, simulationTime, neutralHeight);
+        }
+
         private void OnEnable()
         {
             meshFilter = GetComponent<MeshFilter>();

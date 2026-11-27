@@ -17,7 +17,11 @@ namespace OceanWaves
             [SerializeField] private bool enabled;
             [SerializeField, Min(0f)] private float weight;
 
-            private bool IsActive => enabled && weight > 0f && layer != null;
+            public bool IsActive => enabled && weight > 0f && layer != null;
+
+            public float Weight => weight;
+
+            public bool HasHorizontalDisplacement => IsActive && layer.HorizontalSlopeBound > 0f;
 
             public float HorizontalSlopeBound => IsActive ? weight * layer.HorizontalSlopeBound : 0f;
 
@@ -34,6 +38,11 @@ namespace OceanWaves
                     ? weight * layer.SampleHorizontalDisplacement(referenceXZ, simulationTime)
                     : Vector2.zero;
             }
+
+            public WaveLayerSample SampleKinematics(Vector2 referenceXZ, float simulationTime)
+            {
+                return layer.SampleKinematics(referenceXZ, simulationTime);
+            }
         }
 
         [SerializeField] private Entry[] entries = Array.Empty<Entry>();
@@ -41,22 +50,58 @@ namespace OceanWaves
         public float SampleDisplacement(Vector2 worldXZ, float simulationTime)
         {
             float horizontalScale = GetHorizontalScale();
-            var referenceXZ = worldXZ;
-            if (horizontalScale > 0f)
+            Vector2 referenceXZ = InvertToReferenceXZ(worldXZ, simulationTime, horizontalScale);
+            return SampleVerticalDisplacement(referenceXZ, simulationTime);
+        }
+
+        public WaveSample Sample(Vector2 worldXZ, float simulationTime, float neutralHeight)
+        {
+            float horizontalScale = GetHorizontalScale();
+            Vector2 referenceXZ = InvertToReferenceXZ(worldXZ, simulationTime, horizontalScale);
+
+            float verticalDisplacement = 0f;
+            var verticalSlope = Vector2.zero;
+            var horizDerivX = Vector2.zero;
+            var horizDerivZ = Vector2.zero;
+            var velocity = Vector3.zero;
+
+            foreach (var entry in entries)
             {
-                // Invert worldXZ = referenceXZ + offset(referenceXZ). The slope limit makes this a contraction.
-                for (int i = 0; i < ReferenceIterations; i++)
+                if (!entry.IsActive)
                 {
-                    Vector2 next = worldXZ - horizontalScale * SampleHorizontalDisplacement(referenceXZ, simulationTime);
-                    if ((next - referenceXZ).sqrMagnitude <= ReferenceToleranceSquared)
-                    {
-                        referenceXZ = next;
-                        break;
-                    }
-                    referenceXZ = next;
+                    continue;
+                }
+
+                float w = entry.Weight;
+                WaveLayerSample s = entry.SampleKinematics(referenceXZ, simulationTime);
+
+                verticalDisplacement += w * s.VerticalDisplacement;
+                verticalSlope += w * s.VerticalSlope;
+
+                if (entry.HasHorizontalDisplacement)
+                {
+                    float hs = w * horizontalScale;
+                    horizDerivX += hs * s.HorizontalDerivativeX;
+                    horizDerivZ += hs * s.HorizontalDerivativeZ;
+                    velocity.x += hs * s.Velocity.x;
+                    velocity.y += w * s.Velocity.y;
+                    velocity.z += hs * s.Velocity.z;
+                }
+                else
+                {
+                    velocity += w * s.Velocity;
                 }
             }
-            return SampleVerticalDisplacement(referenceXZ, simulationTime);
+
+            var tangentX = new Vector3(1f + horizDerivX.x, verticalSlope.x, horizDerivX.y);
+            var tangentZ = new Vector3(horizDerivZ.x, verticalSlope.y, 1f + horizDerivZ.y);
+            Vector3 normal = Vector3.Cross(tangentZ, tangentX).normalized;
+            if (normal.sqrMagnitude < 0.0001f)
+            {
+                normal = Vector3.up;
+            }
+
+            return new WaveSample(neutralHeight + verticalDisplacement, normal, velocity);
         }
 
         internal float GetHorizontalScale()
@@ -75,6 +120,26 @@ namespace OceanWaves
                 ? horizontalScale * SampleHorizontalDisplacement(referenceXZ, simulationTime)
                 : Vector2.zero;
             return new Vector3(horizontal.x, SampleVerticalDisplacement(referenceXZ, simulationTime), horizontal.y);
+        }
+
+        private Vector2 InvertToReferenceXZ(Vector2 worldXZ, float simulationTime, float horizontalScale)
+        {
+            var referenceXZ = worldXZ;
+            if (horizontalScale > 0f)
+            {
+                // Invert worldXZ = referenceXZ + offset(referenceXZ). The slope limit makes this a contraction.
+                for (int i = 0; i < ReferenceIterations; i++)
+                {
+                    Vector2 next = worldXZ - horizontalScale * SampleHorizontalDisplacement(referenceXZ, simulationTime);
+                    if ((next - referenceXZ).sqrMagnitude <= ReferenceToleranceSquared)
+                    {
+                        referenceXZ = next;
+                        break;
+                    }
+                    referenceXZ = next;
+                }
+            }
+            return referenceXZ;
         }
 
         private float SampleVerticalDisplacement(Vector2 referenceXZ, float simulationTime)
