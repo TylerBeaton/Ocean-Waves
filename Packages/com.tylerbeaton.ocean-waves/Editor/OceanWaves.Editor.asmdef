@@ -1,0 +1,10 @@
+{
+    "name": "OceanWaves.Editor",
+    "rootNamespace": "OceanWaves.Editor",
+    "references": [
+        "OceanWaves"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}

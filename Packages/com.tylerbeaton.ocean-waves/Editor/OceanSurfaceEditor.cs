@@ -111,9 +111,12 @@ namespace OceanWaves
 
         private void CreateLayer(Type type, string fileName)
         {
+            string defaultFolder = AssetDatabase.IsValidFolder("Assets/OceanWaves/Layers")
+                ? "Assets/OceanWaves/Layers"
+                : "Assets";
             string path = EditorUtility.SaveFilePanelInProject(
                 "Create Wave Layer", fileName, "asset", "Choose where to save the reusable wave layer.",
-                "Assets/OceanWaves/Layers");
+                defaultFolder);
             if (string.IsNullOrEmpty(path))
             {
                 return;

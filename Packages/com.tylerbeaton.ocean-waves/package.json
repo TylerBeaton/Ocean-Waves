@@ -1,0 +1,19 @@
+{
+  "name": "com.tylerbeaton.ocean-waves",
+  "version": "0.1.0",
+  "displayName": "Ocean Waves",
+  "description": "Physics-accurate ocean wave sampling and preview surface for Unity.",
+  "unity": "6000.0",
+  "author": {
+    "name": "Tyler Beaton"
+  },
+  "keywords": [
+    "ocean",
+    "waves",
+    "water",
+    "buoyancy",
+    "jonswap",
+    "gerstner",
+    "simulation"
+  ]
+}
