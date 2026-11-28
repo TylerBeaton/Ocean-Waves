@@ -17,9 +17,14 @@ MonoBehaviour:
   travelHeading: 0
   phaseOffsetRadians: 0
   steepness: 0.7
-  useBathymetryBreaking: 1
-  breakingProgress: 0.85
+  triggerMode: 3
+  breakingProgress: 0.823
   breakingDepthRatio: 0.78
-  curlThrow: 2.2
+  curlThrow: 3
   lipDrop: 0.45
+  breakingSteepnessThreshold: 0.38
+  groupWavesPerPacket: 4
+  groupModulation: 0.45
+  groupSharpness: 1.5
+  groupPhaseOffsetRadians: 0
   lipVelocityMultiplier: 1.2

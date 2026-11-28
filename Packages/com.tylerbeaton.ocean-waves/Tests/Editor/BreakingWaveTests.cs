@@ -143,7 +143,7 @@ namespace OceanWaves.Tests
             {
                 using (var so = new SerializedObject(breaker))
                 {
-                    so.FindProperty("useBathymetryBreaking").boolValue = true;
+                    so.FindProperty("triggerMode").enumValueIndex = (int)BreakingWaveLayer.BreakingTriggerMode.Bathymetry;
                     so.FindProperty("amplitude").floatValue = 1.2f; // H = 2.4m => full break at h <= 2.4 / 0.78 ~ 3.08m
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
@@ -188,7 +188,7 @@ namespace OceanWaves.Tests
                 {
                     so.FindProperty("amplitude").floatValue = 1.0f;
                     so.FindProperty("wavelength").floatValue = 22f;
-                    so.FindProperty("useBathymetryBreaking").boolValue = true;
+                    so.FindProperty("triggerMode").enumValueIndex = (int)BreakingWaveLayer.BreakingTriggerMode.Bathymetry;
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
 
@@ -208,6 +208,104 @@ namespace OceanWaves.Tests
                     Assert.That(Vector3.Distance(offset0, offsetLater), Is.LessThan(1e-3f),
                         $"Wavelength/phase drifted over time at depth={depth}m: t0={offset0}, tLater={offsetLater}");
                 }
+            }
+            finally
+            {
+                Object.DestroyImmediate(breaker);
+            }
+        }
+
+        [Test]
+        public void BreakingWaveLayer_SteepnessGroup_BreaksAtGroupPeakAndStaysCalmInGroupTrough()
+        {
+            var breaker = ScriptableObject.CreateInstance<BreakingWaveLayer>();
+            try
+            {
+                using (var so = new SerializedObject(breaker))
+                {
+                    so.FindProperty("amplitude").floatValue = 1.1f;
+                    so.FindProperty("wavelength").floatValue = 20f;
+                    so.FindProperty("travelHeading").floatValue = 0f;
+                    so.FindProperty("triggerMode").enumValueIndex = (int)BreakingWaveLayer.BreakingTriggerMode.SteepnessGroup;
+                    so.FindProperty("breakingSteepnessThreshold").floatValue = 0.38f;
+                    so.FindProperty("groupWavesPerPacket").floatValue = 4f; // Group wavelength = 80m
+                    so.FindProperty("groupModulation").floatValue = 0.45f;
+                    so.FindProperty("groupPhaseOffsetRadians").floatValue = 0f;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                // In deep water (1000m): group peak at z = 0 (E = 1 => a_local = 1.595m, ak = 0.501 > 0.38 => b = 1).
+                float peakProgress = breaker.EvaluateBreakingProgress(new Vector2(0f, 0f), 0f, waterDepth: 1000f);
+                // Half a group wavelength away (z = 40m): group trough (E = 0 => a_local = 0.605m, ak = 0.190 < 0.6*0.38 => b = 0).
+                float troughProgress = breaker.EvaluateBreakingProgress(new Vector2(0f, 40f), 0f, waterDepth: 1000f);
+
+                Assert.That(peakProgress, Is.EqualTo(1f).Within(1e-5f));
+                Assert.That(troughProgress, Is.EqualTo(0f).Within(1e-5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(breaker);
+            }
+        }
+
+        [Test]
+        public void BreakingWaveLayer_SteepnessGroup_EnvelopeTravelsAtHalfPhaseSpeed()
+        {
+            var breaker = ScriptableObject.CreateInstance<BreakingWaveLayer>();
+            try
+            {
+                const float wavelength = 20f;
+                using (var so = new SerializedObject(breaker))
+                {
+                    so.FindProperty("wavelength").floatValue = wavelength;
+                    so.FindProperty("travelHeading").floatValue = 0f;
+                    so.FindProperty("triggerMode").enumValueIndex = (int)BreakingWaveLayer.BreakingTriggerMode.SteepnessGroup;
+                    so.FindProperty("groupWavesPerPacket").floatValue = 4f;
+                    so.FindProperty("groupPhaseOffsetRadians").floatValue = 0f;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                float k = 2f * Mathf.PI / wavelength;
+                float phaseSpeed = Mathf.Sqrt(WaveDispersion.Gravity / k);
+                float groupSpeed = 0.5f * phaseSpeed;
+                float t = 3.0f;
+                float expectedPeakZ = groupSpeed * t;
+
+                float envAtExpectedPeak = breaker.EvaluateGroupEnvelope(new Vector2(0f, expectedPeakZ), t);
+                Assert.That(envAtExpectedPeak, Is.EqualTo(1f).Within(1e-5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(breaker);
+            }
+        }
+
+        [Test]
+        public void BreakingWaveLayer_BathymetryOrSteepness_TriggersFromEitherCondition()
+        {
+            var breaker = ScriptableObject.CreateInstance<BreakingWaveLayer>();
+            try
+            {
+                using (var so = new SerializedObject(breaker))
+                {
+                    so.FindProperty("amplitude").floatValue = 1.1f;
+                    so.FindProperty("wavelength").floatValue = 20f;
+                    so.FindProperty("triggerMode").enumValueIndex = (int)BreakingWaveLayer.BreakingTriggerMode.BathymetryOrSteepness;
+                    so.FindProperty("breakingDepthRatio").floatValue = 0.78f;
+                    so.FindProperty("breakingSteepnessThreshold").floatValue = 0.38f;
+                    so.FindProperty("groupWavesPerPacket").floatValue = 4f;
+                    so.FindProperty("groupModulation").floatValue = 0.45f;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                // 1. Deep water at storm-group peak (z = 0, h = 1000m) => breaks via steepness.
+                Assert.That(breaker.EvaluateBreakingProgress(new Vector2(0f, 0f), 0f, 1000f), Is.EqualTo(1f).Within(1e-5f));
+
+                // 2. Shallow water at storm-group trough (z = 40m, h = 1.4m, a_local = 0.605m => H/h = 0.86 > 0.78) => breaks via bathymetry.
+                Assert.That(breaker.EvaluateBreakingProgress(new Vector2(0f, 40f), 0f, 1.4f), Is.EqualTo(1f).Within(1e-5f));
+
+                // 3. Deep water at storm-group trough (z = 40m, h = 1000m) => neither triggers.
+                Assert.That(breaker.EvaluateBreakingProgress(new Vector2(0f, 40f), 0f, 1000f), Is.EqualTo(0f).Within(1e-5f));
             }
             finally
             {

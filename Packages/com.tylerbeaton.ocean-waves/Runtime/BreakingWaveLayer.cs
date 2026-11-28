@@ -5,10 +5,20 @@ namespace OceanWaves
     /// <summary>
     /// Asymmetric plunging / breaking wave layer whose mesh can arch over itself in XZ
     /// while physics queries return the upper-envelope height, upward normal, and forward breaking-lip velocity.
+    /// Supports Manual, Bathymetry (McCowan H/h), SteepnessGroup (Miche/Stokes deep-water storm groups),
+    /// or BathymetryOrSteepness triggers.
     /// </summary>
     [CreateAssetMenu(menuName = "Ocean Waves/Wave Layers/Breaking (Plunging)", fileName = "Breaking Wave Layer")]
     public sealed class BreakingWaveLayer : WaveLayer
     {
+        public enum BreakingTriggerMode
+        {
+            Manual,
+            Bathymetry,
+            SteepnessGroup,
+            BathymetryOrSteepness
+        }
+
         public const float MinimumWavelength = 4f;
         private const float TwoPi = 2f * Mathf.PI;
         private const float LipCenterPhase = 0.28f;
@@ -27,17 +37,36 @@ namespace OceanWaves
         [SerializeField, Range(0f, 1f), Tooltip("Base trochoidal pinch before the plunging lip curls over.")]
         private float steepness = 0.7f;
 
-        [Header("Plunging Arch & Breaking")]
-        [SerializeField, Tooltip("When enabled, breaking progress is driven automatically by local water depth using McCowan's H/h ratio.")]
-        private bool useBathymetryBreaking;
-        [SerializeField, Range(0f, 1f), Tooltip("Manual breaking / curl progress (0 = rolling wave, 1 = full plunging arch). Used when Use Bathymetry Breaking is off.")]
+        [Header("Plunging Arch & Breaking Trigger")]
+        [SerializeField, Tooltip("Manual = slider; Bathymetry = shallow-water McCowan H/h; SteepnessGroup = deep-water storm packet ak; BathymetryOrSteepness = whichever is stronger.")]
+        private BreakingTriggerMode triggerMode = BreakingTriggerMode.Manual;
+
+        [SerializeField, Range(0f, 1f), Tooltip("Manual breaking / curl progress (0 = rolling wave, 1 = full plunging arch). Used in Manual mode.")]
         private float breakingProgress = 0.85f;
+
         [SerializeField, Range(0.2f, 1.0f), Tooltip("Wave height to water depth ratio (H/h) where full plunging occurs (McCowan criterion ~ 0.78).")]
         private float breakingDepthRatio = 0.78f;
+
         [SerializeField, Range(0f, 3f), Tooltip("Forward horizontal throw of the arching crest lip (in multiples of amplitude).")]
         private float curlThrow = 2.2f;
+
         [SerializeField, Range(0f, 1.5f), Tooltip("Downward curl at the leading edge of the plunging lip (in multiples of amplitude).")]
         private float lipDrop = 0.45f;
+
+        [Header("Storm Group / Steepness Breaking")]
+        [SerializeField, Range(0.15f, 0.75f), Tooltip("Dimensionless steepness (a*k) where full deep-water breaking occurs (Stokes limit ~ 0.443).")]
+        private float breakingSteepnessThreshold = 0.38f;
+
+        [SerializeField, Range(2f, 10f), Tooltip("Number of wave lengths per storm wave-group packet (travels at group velocity c/2).")]
+        private float groupWavesPerPacket = 4f;
+
+        [SerializeField, Range(0f, 0.85f), Tooltip("Amplitude modulation depth across the storm group (0 = uniform, 0.45 = +/-45% group peaking).")]
+        private float groupModulation = 0.45f;
+
+        [SerializeField, Range(0.5f, 4f), Tooltip("Sharpness exponent of the storm group envelope.")]
+        private float groupSharpness = 1.5f;
+
+        [SerializeField] private float groupPhaseOffsetRadians;
 
         [Header("Breaking Lip Physics")]
         [SerializeField, Range(0f, 2f), Tooltip("Forward breaking-jet speed at the plunging lip, as a multiple of wave phase speed.")]
@@ -59,24 +88,27 @@ namespace OceanWaves
             }
         }
 
-        public float EvaluateBreakingProgress(float waterDepth)
+        /// <summary>Evaluates breaking progress (0..1) from water depth alone (used by Manual/Bathymetry checks).</summary>
+        public float EvaluateBreakingProgress(float waterDepth) =>
+            EvaluateBreakingProgress(Vector2.zero, 0f, waterDepth);
+
+        /// <summary>Evaluates breaking progress (0..1) at worldXZ, simulationTime, and local waterDepth.</summary>
+        public float EvaluateBreakingProgress(Vector2 worldXZ, float simulationTime, float waterDepth)
         {
-            if (!useBathymetryBreaking)
-            {
-                return Mathf.Clamp01(breakingProgress);
-            }
+            EvaluateLocalState(worldXZ, simulationTime, waterDepth, out _, out float progress);
+            return progress;
+        }
 
-            float amp = SafeAmplitude;
-            if (amp <= 0f)
-            {
-                return 0f;
-            }
-
-            float h = Mathf.Max(0.25f, waterDepth);
-            float heightToDepth = 2f * amp / h;
-            float breakRatio = Mathf.Max(0.3f, breakingDepthRatio);
-            float shoalStart = 0.55f * breakRatio;
-            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(shoalStart, breakRatio, heightToDepth));
+        /// <summary>Evaluates the normalized storm-group envelope (0..1) traveling at deep-water group velocity c/2.</summary>
+        public float EvaluateGroupEnvelope(Vector2 worldXZ, float simulationTime)
+        {
+            float wavesPerPacket = Mathf.Max(1f, groupWavesPerPacket);
+            float kGroup = WaveNumber / wavesPerPacket;
+            // Deep-water group velocity cg = c / 2 => omega_g = k_g * (omega / (2 * k)) = omega / (2 * wavesPerPacket).
+            float omegaGroup = AngularFrequency / (2f * wavesPerPacket);
+            float groupPhase = kGroup * Vector2.Dot(worldXZ, Direction) - omegaGroup * simulationTime + groupPhaseOffsetRadians;
+            float unit = 0.5f * (1f + Mathf.Cos(groupPhase));
+            return Mathf.Pow(Mathf.Clamp01(unit), Mathf.Max(0.1f, groupSharpness));
         }
 
         public override float SampleDisplacement(Vector2 worldXZ, float simulationTime) =>
@@ -84,21 +116,20 @@ namespace OceanWaves
 
         public override float SampleDisplacement(Vector2 worldXZ, float simulationTime, float waterDepth)
         {
-            float amp = SafeAmplitude;
-            if (amp <= 0f)
+            EvaluateLocalState(worldXZ, simulationTime, waterDepth, out float localAmp, out float b);
+            if (localAmp <= 0f)
             {
                 return 0f;
             }
 
-            float b = EvaluateBreakingProgress(waterDepth);
-            EvaluateUpperEnvelope(worldXZ, simulationTime, waterDepth, b, out float height, out _, out _);
+            EvaluateUpperEnvelope(worldXZ, simulationTime, waterDepth, localAmp, b, out float height, out _, out _);
             return height;
         }
 
         public override Vector3 SampleMeshOffset(Vector2 referenceXZ, float simulationTime, float waterDepth)
         {
-            float amp = SafeAmplitude;
-            if (amp <= 0f)
+            EvaluateLocalState(referenceXZ, simulationTime, waterDepth, out float localAmp, out float b);
+            if (localAmp <= 0f)
             {
                 return Vector3.zero;
             }
@@ -106,11 +137,10 @@ namespace OceanWaves
             Vector2 dir = Direction;
             float k = WaveNumber;
             float omega = AngularFrequency;
-            float b = EvaluateBreakingProgress(waterDepth);
             float rawPhase = k * Vector2.Dot(referenceXZ, dir) - omega * simulationTime + phaseOffsetRadians;
             float theta = WrapPhase(rawPhase);
 
-            EvaluateProfile(theta, amp, b, out float ds, out float dy);
+            EvaluateProfile(theta, localAmp, b, out float ds, out float dy);
             return new Vector3(dir.x * ds, dy, dir.y * ds);
         }
 
@@ -119,15 +149,14 @@ namespace OceanWaves
 
         public override WaveLayerSample SampleKinematics(Vector2 worldXZ, float simulationTime, float waterDepth)
         {
-            float amp = SafeAmplitude;
-            if (amp <= 0f)
+            EvaluateLocalState(worldXZ, simulationTime, waterDepth, out float localAmp, out float b);
+            if (localAmp <= 0f)
             {
                 return default;
             }
 
             Vector2 dir = Direction;
-            float b = EvaluateBreakingProgress(waterDepth);
-            EvaluateUpperEnvelope(worldXZ, simulationTime, waterDepth, b, out float height, out float slopeAlongDir, out Vector3 velocity);
+            EvaluateUpperEnvelope(worldXZ, simulationTime, waterDepth, localAmp, b, out float height, out float slopeAlongDir, out Vector3 velocity);
 
             return new WaveLayerSample
             {
@@ -140,10 +169,77 @@ namespace OceanWaves
             };
         }
 
+        private void EvaluateLocalState(Vector2 coordXZ, float simulationTime, float waterDepth, out float localAmp, out float breaking)
+        {
+            float baseAmp = SafeAmplitude;
+            if (baseAmp <= 0f)
+            {
+                localAmp = 0f;
+                breaking = 0f;
+                return;
+            }
+
+            bool usesGroup = triggerMode == BreakingTriggerMode.SteepnessGroup
+                || triggerMode == BreakingTriggerMode.BathymetryOrSteepness;
+            if (usesGroup)
+            {
+                float env = EvaluateGroupEnvelope(coordXZ, simulationTime);
+                float mod = Mathf.Clamp(groupModulation, 0f, 0.85f);
+                localAmp = baseAmp * Mathf.Lerp(1f - mod, 1f + mod, env);
+            }
+            else
+            {
+                localAmp = baseAmp;
+            }
+
+            switch (triggerMode)
+            {
+                case BreakingTriggerMode.Manual:
+                    breaking = Mathf.Clamp01(breakingProgress);
+                    break;
+
+                case BreakingTriggerMode.Bathymetry:
+                    breaking = EvaluateBathymetryBreaking(localAmp, waterDepth);
+                    break;
+
+                case BreakingTriggerMode.SteepnessGroup:
+                    breaking = EvaluateSteepnessBreaking(localAmp);
+                    break;
+
+                case BreakingTriggerMode.BathymetryOrSteepness:
+                    breaking = Mathf.Max(
+                        EvaluateBathymetryBreaking(localAmp, waterDepth),
+                        EvaluateSteepnessBreaking(localAmp));
+                    break;
+
+                default:
+                    breaking = 0f;
+                    break;
+            }
+        }
+
+        private float EvaluateBathymetryBreaking(float localAmp, float waterDepth)
+        {
+            float h = Mathf.Max(0.25f, waterDepth);
+            float heightToDepth = 2f * localAmp / h;
+            float breakRatio = Mathf.Max(0.3f, breakingDepthRatio);
+            float shoalStart = 0.55f * breakRatio;
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(shoalStart, breakRatio, heightToDepth));
+        }
+
+        private float EvaluateSteepnessBreaking(float localAmp)
+        {
+            float localSteepness = WaveNumber * localAmp;
+            float threshold = Mathf.Max(0.15f, breakingSteepnessThreshold);
+            float onset = 0.6f * threshold;
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(onset, threshold, localSteepness));
+        }
+
         private void EvaluateUpperEnvelope(
             Vector2 worldXZ,
             float simulationTime,
             float waterDepth,
+            float localAmp,
             float b,
             out float bestHeight,
             out float slopeAlongDir,
@@ -155,7 +251,6 @@ namespace OceanWaves
             float omega = AngularFrequency;
             float localK = WaveDispersion.SolveWaveNumber(omega, safeDepth);
             float phaseSpeed = localK > 0f ? omega / localK : omega / k;
-            float amp = SafeAmplitude;
 
             float worldS = Vector2.Dot(worldXZ, dir);
             float basePhase = k * worldS - omega * simulationTime + phaseOffsetRadians;
@@ -170,18 +265,18 @@ namespace OceanWaves
             float bestTheta = WrapPhase(basePhase);
 
             float prevTheta = scanStart;
-            float prevErr = MappedDistanceError(prevTheta, basePhase, k, amp, b);
+            float prevErr = MappedDistanceError(prevTheta, basePhase, k, localAmp, b);
 
             for (int i = 1; i <= EnvelopeScanSteps; i++)
             {
                 float curTheta = scanStart + i * step;
-                float curErr = MappedDistanceError(curTheta, basePhase, k, amp, b);
+                float curErr = MappedDistanceError(curTheta, basePhase, k, localAmp, b);
 
                 if (prevErr == 0f || (prevErr < 0f && curErr >= 0f) || (prevErr > 0f && curErr <= 0f))
                 {
-                    float rootTheta = BisectRoot(prevTheta, curTheta, prevErr, basePhase, k, amp, b);
+                    float rootTheta = BisectRoot(prevTheta, curTheta, prevErr, basePhase, k, localAmp, b);
                     float wrapped = WrapPhase(rootTheta);
-                    EvaluateProfile(wrapped, amp, b, out _, out float y);
+                    EvaluateProfile(wrapped, localAmp, b, out _, out float y);
                     if (y > bestHeight)
                     {
                         bestHeight = y;
@@ -195,13 +290,13 @@ namespace OceanWaves
 
             if (float.IsNegativeInfinity(bestHeight))
             {
-                EvaluateProfile(bestTheta, amp, b, out _, out bestHeight);
+                EvaluateProfile(bestTheta, localAmp, b, out _, out bestHeight);
             }
 
             // Compute smooth upper-envelope slope along dir via small step around worldS, clamped for buoyancy stability.
             const float eps = 0.02f;
-            float yPlus = SampleUpperHeightOnly(worldS + eps, simulationTime, k, omega, amp, b);
-            float yMinus = SampleUpperHeightOnly(worldS - eps, simulationTime, k, omega, amp, b);
+            float yPlus = SampleUpperHeightOnly(worldS + eps, simulationTime, k, omega, localAmp, b);
+            float yMinus = SampleUpperHeightOnly(worldS - eps, simulationTime, k, omega, localAmp, b);
             slopeAlongDir = Mathf.Clamp((yPlus - yMinus) / (2f * eps), -4f, 4f);
 
             // Base orbital velocity + forward breaking-lip jet concentrated in the plunging crest bell.
@@ -209,8 +304,8 @@ namespace OceanWaves
             float cosT = Mathf.Cos(bestTheta);
             float lipBell = Gaussian(bestTheta, LipCenterPhase, LipWidthPhase);
 
-            float vy = amp * omega * sinT;
-            float baseHorizontalSpeed = Mathf.Clamp01(steepness) * amp * omega * cosT;
+            float vy = localAmp * omega * sinT;
+            float baseHorizontalSpeed = Mathf.Clamp01(steepness) * localAmp * omega * cosT;
             float jetSpeed = b * Mathf.Max(0f, lipVelocityMultiplier) * phaseSpeed * lipBell;
             float totalHorizontalSpeed = baseHorizontalSpeed + jetSpeed;
 
