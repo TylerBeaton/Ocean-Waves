@@ -12,6 +12,8 @@ namespace OceanWaves
         [SerializeField] private float baseHeightOffset;
         [SerializeField, Min(0.1f)] private float defaultWaterDepth = 1000f;
         [SerializeField] private BathymetryProvider bathymetry;
+        [SerializeField, Tooltip("Draw the seabed bathymetry grid and depth volume in the Scene view when a BathymetryProvider is assigned.")]
+        private bool showBathymetryGizmo = true;
         [SerializeField] private WaveLayerStack waveLayers = new WaveLayerStack();
 
         private MeshFilter meshFilter;
@@ -61,7 +63,8 @@ namespace OceanWaves
         public float SampleHeight(Vector3 worldPosition, float simulationTime)
         {
             var worldXZ = new Vector2(worldPosition.x, worldPosition.z);
-            return transform.position.y + baseHeightOffset + waveLayers.SampleDisplacement(worldXZ, simulationTime);
+            float waterDepth = SampleWaterDepth(worldPosition);
+            return transform.position.y + baseHeightOffset + waveLayers.SampleDisplacement(worldXZ, simulationTime, waterDepth);
         }
 
         /// <summary>
@@ -72,7 +75,8 @@ namespace OceanWaves
         {
             var worldXZ = new Vector2(worldPosition.x, worldPosition.z);
             float neutralHeight = transform.position.y + baseHeightOffset;
-            return waveLayers.Sample(worldXZ, simulationTime, neutralHeight);
+            float waterDepth = SampleWaterDepth(worldPosition);
+            return waveLayers.Sample(worldXZ, simulationTime, neutralHeight, waterDepth);
         }
 
         private void OnEnable()
@@ -93,8 +97,11 @@ namespace OceanWaves
             {
                 Vector3 worldPoint = localToWorld.MultiplyPoint3x4(samplePositions[index]);
                 var referenceXZ = new Vector2(worldPoint.x, worldPoint.z);
+                float waterDepth = bathymetry != null
+                    ? Mathf.Max(0f, bathymetry.SampleWaterDepth(referenceXZ))
+                    : DefaultWaterDepth;
                 worldPoint.y = neutralHeight;
-                worldPoint += waveLayers.SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale);
+                worldPoint += waveLayers.SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale, waterDepth);
                 vertices[index] = worldToLocal.MultiplyPoint3x4(worldPoint);
             }
 
@@ -166,6 +173,64 @@ namespace OceanWaves
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(triangles, 0);
             meshFilter.sharedMesh = mesh;
+        }
+
+        private void OnDrawGizmos()
+        {
+            if (!showBathymetryGizmo || bathymetry == null)
+            {
+                return;
+            }
+
+            const int gridSteps = 16;
+            float waterlineY = NeutralWaterlineY;
+            Matrix4x4 localToWorld = transform.localToWorldMatrix;
+
+            var seabed = new Vector3[gridSteps + 1, gridSteps + 1];
+            var surface = new Vector3[gridSteps + 1, gridSteps + 1];
+            for (int r = 0; r <= gridSteps; r++)
+            {
+                float v = r / (float)gridSteps;
+                for (int c = 0; c <= gridSteps; c++)
+                {
+                    float u = c / (float)gridSteps;
+                    Vector3 worldPt = localToWorld.MultiplyPoint3x4(
+                        new Vector3((u - 0.5f) * PatchSize, 0f, (v - 0.5f) * PatchSize));
+                    float depth = Mathf.Max(0f, bathymetry.SampleWaterDepth(new Vector2(worldPt.x, worldPt.z)));
+                    surface[r, c] = new Vector3(worldPt.x, waterlineY, worldPt.z);
+                    seabed[r, c] = new Vector3(worldPt.x, waterlineY - depth, worldPt.z);
+                }
+            }
+
+            // Draw seabed wireframe (warmer tan in shallow surf zone, deeper teal offshore).
+            for (int r = 0; r <= gridSteps; r++)
+            {
+                for (int c = 0; c <= gridSteps; c++)
+                {
+                    float depth = waterlineY - seabed[r, c].y;
+                    float shallowT = Mathf.Clamp01(depth / 12f);
+                    Gizmos.color = Color.Lerp(new Color(0.95f, 0.72f, 0.35f, 0.9f), new Color(0.15f, 0.55f, 0.75f, 0.75f), shallowT);
+
+                    if (c < gridSteps)
+                    {
+                        Gizmos.DrawLine(seabed[r, c], seabed[r, c + 1]);
+                    }
+                    if (r < gridSteps)
+                    {
+                        Gizmos.DrawLine(seabed[r, c], seabed[r + 1, c]);
+                    }
+                }
+            }
+
+            // Draw translucent depth-column pillars along the perimeter to visualize the water volume.
+            Gizmos.color = new Color(0.3f, 0.8f, 1f, 0.35f);
+            for (int i = 0; i <= gridSteps; i += 4)
+            {
+                Gizmos.DrawLine(surface[0, i], seabed[0, i]);
+                Gizmos.DrawLine(surface[gridSteps, i], seabed[gridSteps, i]);
+                Gizmos.DrawLine(surface[i, 0], seabed[i, 0]);
+                Gizmos.DrawLine(surface[i, gridSteps], seabed[i, gridSteps]);
+            }
         }
     }
 }

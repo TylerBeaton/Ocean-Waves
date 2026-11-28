@@ -16,6 +16,31 @@ namespace OceanWaves
         public virtual float HorizontalSlopeBound => 0f;
 
         /// <summary>
+        /// When true, this layer is allowed to overhang itself in XZ on the visual mesh (bypassing the 0.75 slope clamp),
+        /// while its physics queries (SampleDisplacement / SampleKinematics) evaluate at fixed world XZ using an upper-envelope surface.
+        /// </summary>
+        public virtual bool AllowsOverhang => false;
+
+        /// <summary>Depth-aware vertical displacement (or upper-envelope height for overhanging layers).</summary>
+        public virtual float SampleDisplacement(Vector2 worldXZ, float simulationTime, float waterDepth) =>
+            SampleDisplacement(worldXZ, simulationTime);
+
+        /// <summary>
+        /// Forward 3D mesh displacement at undisplaced reference XZ.
+        /// Overhanging layers override this to return unclamped curling/arching vertex offsets.
+        /// </summary>
+        public virtual Vector3 SampleMeshOffset(Vector2 referenceXZ, float simulationTime, float waterDepth)
+        {
+            Vector2 h = SampleHorizontalDisplacement(referenceXZ, simulationTime);
+            float y = SampleDisplacement(referenceXZ, simulationTime, waterDepth);
+            return new Vector3(h.x, y, h.y);
+        }
+
+        /// <summary>Depth-aware kinematics evaluation.</summary>
+        public virtual WaveLayerSample SampleKinematics(Vector2 referenceXZ, float simulationTime, float waterDepth) =>
+            SampleKinematics(referenceXZ, simulationTime);
+
+        /// <summary>
         /// Evaluates displacement, spatial derivatives, and orbital water velocity at undisplaced reference XZ.
         /// Built-in layers override this with exact analytical formulas; custom layers inherit a central-difference fallback.
         /// </summary>

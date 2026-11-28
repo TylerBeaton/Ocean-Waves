@@ -9,6 +9,7 @@ namespace OceanWaves
         private const float HorizontalSlopeLimit = 0.75f;
         private const float ReferenceToleranceSquared = 0.00000001f;
         private const int ReferenceIterations = 64;
+        private const float DefaultDeepWaterDepth = 1000f;
 
         [Serializable]
         private struct Entry
@@ -21,27 +22,36 @@ namespace OceanWaves
 
             public float Weight => weight;
 
-            public bool HasHorizontalDisplacement => IsActive && layer.HorizontalSlopeBound > 0f;
+            public bool AllowsOverhang => IsActive && layer.AllowsOverhang;
 
-            public float HorizontalSlopeBound => IsActive ? weight * layer.HorizontalSlopeBound : 0f;
+            public bool HasHorizontalDisplacement => IsActive && !layer.AllowsOverhang && layer.HorizontalSlopeBound > 0f;
 
-            public float SampleDisplacement(Vector2 worldXZ, float simulationTime)
+            public float HorizontalSlopeBound => IsActive && !layer.AllowsOverhang ? weight * layer.HorizontalSlopeBound : 0f;
+
+            public float SampleDisplacement(Vector2 worldXZ, float simulationTime, float waterDepth)
             {
                 return IsActive
-                    ? weight * layer.SampleDisplacement(worldXZ, simulationTime)
+                    ? weight * layer.SampleDisplacement(worldXZ, simulationTime, waterDepth)
                     : 0f;
             }
 
             public Vector2 SampleHorizontalDisplacement(Vector2 referenceXZ, float simulationTime)
             {
-                return IsActive
+                return IsActive && !layer.AllowsOverhang
                     ? weight * layer.SampleHorizontalDisplacement(referenceXZ, simulationTime)
                     : Vector2.zero;
             }
 
-            public WaveLayerSample SampleKinematics(Vector2 referenceXZ, float simulationTime)
+            public Vector3 SampleOverhangMeshOffset(Vector2 referenceXZ, float simulationTime, float waterDepth)
             {
-                return layer.SampleKinematics(referenceXZ, simulationTime);
+                return AllowsOverhang
+                    ? weight * layer.SampleMeshOffset(referenceXZ, simulationTime, waterDepth)
+                    : Vector3.zero;
+            }
+
+            public WaveLayerSample SampleKinematics(Vector2 coordXZ, float simulationTime, float waterDepth)
+            {
+                return layer.SampleKinematics(coordXZ, simulationTime, waterDepth);
             }
         }
 
@@ -61,14 +71,32 @@ namespace OceanWaves
             Array.Copy(source.entries, entries, source.entries.Length);
         }
 
-        public float SampleDisplacement(Vector2 worldXZ, float simulationTime)
+        public float SampleDisplacement(Vector2 worldXZ, float simulationTime) =>
+            SampleDisplacement(worldXZ, simulationTime, DefaultDeepWaterDepth);
+
+        public float SampleDisplacement(Vector2 worldXZ, float simulationTime, float waterDepth)
         {
             float horizontalScale = GetHorizontalScale();
             Vector2 referenceXZ = InvertToReferenceXZ(worldXZ, simulationTime, horizontalScale);
-            return SampleVerticalDisplacement(referenceXZ, simulationTime);
+            float displacement = 0f;
+            foreach (var entry in entries)
+            {
+                if (!entry.IsActive)
+                {
+                    continue;
+                }
+
+                // Non-overhanging layers evaluate at inverted referenceXZ; overhanging layers evaluate their upper envelope directly at worldXZ.
+                Vector2 coord = entry.AllowsOverhang ? worldXZ : referenceXZ;
+                displacement += entry.SampleDisplacement(coord, simulationTime, waterDepth);
+            }
+            return displacement;
         }
 
-        public WaveSample Sample(Vector2 worldXZ, float simulationTime, float neutralHeight)
+        public WaveSample Sample(Vector2 worldXZ, float simulationTime, float neutralHeight) =>
+            Sample(worldXZ, simulationTime, neutralHeight, DefaultDeepWaterDepth);
+
+        public WaveSample Sample(Vector2 worldXZ, float simulationTime, float neutralHeight, float waterDepth)
         {
             float horizontalScale = GetHorizontalScale();
             Vector2 referenceXZ = InvertToReferenceXZ(worldXZ, simulationTime, horizontalScale);
@@ -87,30 +115,40 @@ namespace OceanWaves
                 }
 
                 float w = entry.Weight;
-                WaveLayerSample s = entry.SampleKinematics(referenceXZ, simulationTime);
-
-                verticalDisplacement += w * s.VerticalDisplacement;
-                verticalSlope += w * s.VerticalSlope;
-
-                if (entry.HasHorizontalDisplacement)
+                if (entry.AllowsOverhang)
                 {
-                    float hs = w * horizontalScale;
-                    horizDerivX += hs * s.HorizontalDerivativeX;
-                    horizDerivZ += hs * s.HorizontalDerivativeZ;
-                    velocity.x += hs * s.Velocity.x;
-                    velocity.y += w * s.Velocity.y;
-                    velocity.z += hs * s.Velocity.z;
+                    // Overhanging layers return their upper-envelope height, slope, and breaking-lip velocity at fixed world XZ.
+                    WaveLayerSample s = entry.SampleKinematics(worldXZ, simulationTime, waterDepth);
+                    verticalDisplacement += w * s.VerticalDisplacement;
+                    verticalSlope += w * s.VerticalSlope;
+                    velocity += w * s.Velocity;
                 }
                 else
                 {
-                    velocity += w * s.Velocity;
+                    WaveLayerSample s = entry.SampleKinematics(referenceXZ, simulationTime, waterDepth);
+                    verticalDisplacement += w * s.VerticalDisplacement;
+                    verticalSlope += w * s.VerticalSlope;
+
+                    if (entry.HasHorizontalDisplacement)
+                    {
+                        float hs = w * horizontalScale;
+                        horizDerivX += hs * s.HorizontalDerivativeX;
+                        horizDerivZ += hs * s.HorizontalDerivativeZ;
+                        velocity.x += hs * s.Velocity.x;
+                        velocity.y += w * s.Velocity.y;
+                        velocity.z += hs * s.Velocity.z;
+                    }
+                    else
+                    {
+                        velocity += w * s.Velocity;
+                    }
                 }
             }
 
             var tangentX = new Vector3(1f + horizDerivX.x, verticalSlope.x, horizDerivX.y);
             var tangentZ = new Vector3(horizDerivZ.x, verticalSlope.y, 1f + horizDerivZ.y);
             Vector3 normal = Vector3.Cross(tangentZ, tangentX).normalized;
-            if (normal.sqrMagnitude < 0.0001f)
+            if (normal.sqrMagnitude < 0.0001f || normal.y <= 0f)
             {
                 normal = Vector3.up;
             }
@@ -128,12 +166,35 @@ namespace OceanWaves
             return totalSlope > 0f ? Mathf.Min(1f, HorizontalSlopeLimit / totalSlope) : 0f;
         }
 
-        internal Vector3 SampleOffsetAtReference(Vector2 referenceXZ, float simulationTime, float horizontalScale)
+        internal Vector3 SampleOffsetAtReference(Vector2 referenceXZ, float simulationTime, float horizontalScale) =>
+            SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale, DefaultDeepWaterDepth);
+
+        internal Vector3 SampleOffsetAtReference(Vector2 referenceXZ, float simulationTime, float horizontalScale, float waterDepth)
         {
             var horizontal = horizontalScale > 0f
                 ? horizontalScale * SampleHorizontalDisplacement(referenceXZ, simulationTime)
                 : Vector2.zero;
-            return new Vector3(horizontal.x, SampleVerticalDisplacement(referenceXZ, simulationTime), horizontal.y);
+
+            float vertical = 0f;
+            var overhangOffset = Vector3.zero;
+            foreach (var entry in entries)
+            {
+                if (!entry.IsActive)
+                {
+                    continue;
+                }
+
+                if (entry.AllowsOverhang)
+                {
+                    overhangOffset += entry.SampleOverhangMeshOffset(referenceXZ, simulationTime, waterDepth);
+                }
+                else
+                {
+                    vertical += entry.SampleDisplacement(referenceXZ, simulationTime, waterDepth);
+                }
+            }
+
+            return new Vector3(horizontal.x + overhangOffset.x, vertical + overhangOffset.y, horizontal.y + overhangOffset.z);
         }
 
         private Vector2 InvertToReferenceXZ(Vector2 worldXZ, float simulationTime, float horizontalScale)
@@ -154,16 +215,6 @@ namespace OceanWaves
                 }
             }
             return referenceXZ;
-        }
-
-        private float SampleVerticalDisplacement(Vector2 referenceXZ, float simulationTime)
-        {
-            float displacement = 0f;
-            foreach (var entry in entries)
-            {
-                displacement += entry.SampleDisplacement(referenceXZ, simulationTime);
-            }
-            return displacement;
         }
 
         private Vector2 SampleHorizontalDisplacement(Vector2 referenceXZ, float simulationTime)
