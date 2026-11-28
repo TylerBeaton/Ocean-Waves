@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -22,6 +23,8 @@ namespace OceanWaves
         private Vector3[] samplePositions;
         private Vector3[] vertices;
         private float[] vertexWaterDepths;
+        private readonly List<IWaveDisturbance> disturbances = new List<IWaveDisturbance>();
+        private IWaveDisturbance[] activeDisturbancesSnapshot = System.Array.Empty<IWaveDisturbance>();
 
         public float NeutralWaterlineY => transform.position.y + baseHeightOffset;
 
@@ -29,7 +32,50 @@ namespace OceanWaves
 
         public BathymetryProvider Bathymetry => bathymetry;
 
+        public int ActiveDisturbanceCount => disturbances.Count;
+
         public void SetBathymetryProvider(BathymetryProvider provider) => bathymetry = provider;
+
+        public void RegisterDisturbance(IWaveDisturbance disturbance)
+        {
+            if (disturbance != null && !disturbances.Contains(disturbance))
+            {
+                disturbances.Add(disturbance);
+            }
+        }
+
+        public void UnregisterDisturbance(IWaveDisturbance disturbance)
+        {
+            if (disturbance != null)
+            {
+                disturbances.Remove(disturbance);
+            }
+        }
+
+        public void ClearDisturbances() => disturbances.Clear();
+
+        /// <summary>
+        /// Spawns and registers a CircularRippleDisturbance at worldPosition.
+        /// </summary>
+        public CircularRippleDisturbance EmitRipple(
+            Vector3 worldPosition,
+            float amplitude = 0.5f,
+            float wavelength = 4.0f,
+            float packetWidth = 3.5f,
+            float lifetime = 10.0f,
+            float? simulationTime = null)
+        {
+            float startTime = simulationTime ?? (Application.IsPlaying(gameObject) ? Time.time : 0f);
+            var ripple = new CircularRippleDisturbance(
+                new Vector2(worldPosition.x, worldPosition.z),
+                startTime,
+                amplitude,
+                wavelength,
+                packetWidth,
+                lifetime);
+            RegisterDisturbance(ripple);
+            return ripple;
+        }
 
         /// <summary>
         /// Samples local still-water depth (in metres) at a world-space XZ coordinate using the assigned
@@ -66,19 +112,63 @@ namespace OceanWaves
         {
             var worldXZ = new Vector2(worldPosition.x, worldPosition.z);
             float waterDepth = SampleWaterDepth(worldPosition);
-            return transform.position.y + baseHeightOffset + waveLayers.SampleDisplacement(worldXZ, simulationTime, waterDepth);
+            float height = transform.position.y + baseHeightOffset + waveLayers.SampleDisplacement(worldXZ, simulationTime, waterDepth);
+            for (int i = 0; i < disturbances.Count; i++)
+            {
+                IWaveDisturbance d = disturbances[i];
+                if (!d.IsExpired(simulationTime))
+                {
+                    height += d.SampleDisplacement(worldXZ, simulationTime);
+                }
+            }
+            return height;
         }
 
         /// <summary>
         /// Samples exact world-space surface height, unit upward normal, and orbital water velocity
-        /// at a fixed world-space XZ coordinate and simulation time.
+        /// at a fixed world-space XZ coordinate and simulation time, including active runtime disturbances.
         /// </summary>
         public WaveSample Sample(Vector3 worldPosition, float simulationTime)
         {
             var worldXZ = new Vector2(worldPosition.x, worldPosition.z);
             float neutralHeight = transform.position.y + baseHeightOffset;
             float waterDepth = SampleWaterDepth(worldPosition);
-            return waveLayers.Sample(worldXZ, simulationTime, neutralHeight, waterDepth);
+            WaveSample baseSample = waveLayers.Sample(worldXZ, simulationTime, neutralHeight, waterDepth);
+
+            if (disturbances.Count == 0)
+            {
+                return baseSample;
+            }
+
+            float distY = 0f;
+            var distSlope = Vector2.zero;
+            var distVelocity = Vector3.zero;
+            bool anyActive = false;
+
+            for (int i = 0; i < disturbances.Count; i++)
+            {
+                IWaveDisturbance d = disturbances[i];
+                if (d.IsExpired(simulationTime))
+                {
+                    continue;
+                }
+
+                anyActive = true;
+                WaveLayerSample s = d.SampleKinematics(worldXZ, simulationTime);
+                distY += s.VerticalDisplacement;
+                distSlope += s.VerticalSlope;
+                distVelocity += s.Velocity;
+            }
+
+            if (!anyActive)
+            {
+                return baseSample;
+            }
+
+            float invNy = baseSample.Normal.y > 1e-4f ? 1f / baseSample.Normal.y : 1f;
+            var totalSlope = new Vector2(-baseSample.Normal.x * invNy, -baseSample.Normal.z * invNy) + distSlope;
+            Vector3 combinedNormal = new Vector3(-totalSlope.x, 1f, -totalSlope.y).normalized;
+            return new WaveSample(baseSample.Height + distY, combinedNormal, baseSample.Velocity + distVelocity);
         }
 
         private void OnEnable()
@@ -99,6 +189,7 @@ namespace OceanWaves
             bool hasBathymetry = bathymetry != null;
 
             waveLayers.PrepareForSampling();
+            int disturbanceCount = PruneAndSnapshotDisturbances(simulationTime);
 
             if (hasBathymetry)
             {
@@ -117,6 +208,7 @@ namespace OceanWaves
             Vector3[] dstVertices = vertices;
             float[] depths = vertexWaterDepths;
             WaveLayerStack stack = waveLayers;
+            IWaveDisturbance[] activeDisturbances = activeDisturbancesSnapshot;
 
             Parallel.For(0, dstVertices.Length, index =>
             {
@@ -124,13 +216,49 @@ namespace OceanWaves
                 var referenceXZ = new Vector2(worldPoint.x, worldPoint.z);
                 float waterDepth = hasBathymetry ? depths[index] : fallbackDepth;
                 worldPoint.y = neutralHeight;
-                worldPoint += stack.SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale, waterDepth);
+                Vector3 offset = stack.SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale, waterDepth);
+                if (disturbanceCount > 0)
+                {
+                    var displacedXZ = new Vector2(worldPoint.x + offset.x, worldPoint.z + offset.z);
+                    for (int d = 0; d < disturbanceCount; d++)
+                    {
+                        offset.y += activeDisturbances[d].SampleDisplacement(displacedXZ, simulationTime);
+                    }
+                }
+                worldPoint += offset;
                 dstVertices[index] = worldToLocal.MultiplyPoint3x4(worldPoint);
             });
 
             mesh.SetVertices(vertices);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+        }
+
+        private int PruneAndSnapshotDisturbances(float simulationTime)
+        {
+            for (int i = disturbances.Count - 1; i >= 0; i--)
+            {
+                if (disturbances[i] == null || disturbances[i].IsExpired(simulationTime))
+                {
+                    disturbances.RemoveAt(i);
+                }
+            }
+
+            int count = disturbances.Count;
+            if (count == 0)
+            {
+                return 0;
+            }
+
+            if (activeDisturbancesSnapshot.Length < count)
+            {
+                activeDisturbancesSnapshot = new IWaveDisturbance[count];
+            }
+            for (int i = 0; i < count; i++)
+            {
+                activeDisturbancesSnapshot[i] = disturbances[i];
+            }
+            return count;
         }
 
         private void OnDisable()
