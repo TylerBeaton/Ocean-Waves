@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-2538355917880098482
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d9ac966689c40b41b8246a5cf4e6cfe, type: 3}
+  m_Name: Beach Plunging Surf
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.BreakingWaveLayer
+  amplitude: 1
+  wavelength: 22
+  travelHeading: 0
+  phaseOffsetRadians: 0
+  steepness: 0.7
+  triggerMode: 1
+  breakingProgress: 0.85
+  breakingDepthRatio: 0.78
+  curlThrow: 2.2
+  lipDrop: 0.45
+  breakingSteepnessThreshold: 0.38
+  groupWavesPerPacket: 4
+  groupModulation: 0.45
+  groupSharpness: 1.5
+  groupPhaseOffsetRadians: 0
+  lipVelocityMultiplier: 1.2
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a89626455f26a2d4d9fc030c17168709, type: 3}
+  m_Name: Coastal - Plunging Beach Surf
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.SeaStatePreset
+  description: Bathymetry-driven plunging surf (BreakingWaveLayer, TriggerMode =
+    Bathymetry) paired with light shallow TMA chop. Assign SlopedBeachBathymetry
+    (default settings) on OceanSurface to watch waves shoal and arch over the shallow
+    shore.
+  waveLayers:
+    entries:
+    - layer: {fileID: -2538355917880098482}
+      enabled: 1
+      weight: 1
+    - layer: {fileID: 6419215543792143404}
+      enabled: 1
+      weight: 0.25
+--- !u!114 &6419215543792143404
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd098f1ab5e9e0440b63b88dff81e49a, type: 3}
+  m_Name: Surf Zone Chop
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.TmaWaveLayer
+  travelHeading: 10
+  directionalSpread: 10
+  steepness: 0.25
+  componentCount: 32
+  seed: 708
+  significantWaveHeight: 0.8
+  peakPeriod: 4
+  peakEnhancement: 3.3
+  waterDepth: 3.5

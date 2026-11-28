@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-7241132959445621561
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ee915ec7e3784d66b125774c47d2a1e, type: 3}
+  m_Name: Rogue Background Sea
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.JonswapWaveLayer
+  travelHeading: 15
+  directionalSpread: 10
+  steepness: 0.3
+  componentCount: 32
+  seed: 910
+  significantWaveHeight: 1.1
+  peakPeriod: 5
+  peakEnhancement: 3.3
+--- !u!114 &-6795259696503828074
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 453646fdeb1523641bd76a2ad8ee39b6, type: 3}
+  m_Name: Draupner Rogue Packet
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.RogueWaveLayer
+  crestHeight: 3.5
+  focusPositionXZ: {x: 0, y: 0}
+  focusTime: 4
+  repeatPeriod: 12
+  peakPeriod: 5.5
+  peakEnhancement: 3.3
+  travelHeading: 0
+  directionalSpread: 12
+  steepness: 0.45
+  componentCount: 40
+  seed: 909
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a89626455f26a2d4d9fc030c17168709, type: 3}
+  m_Name: Extreme - Draupner Rogue Wave
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.SeaStatePreset
+  description: NewWave focused 3D rogue wave (crestHeight = 3.5 m focusing at (0,0)
+    at t = 4 s, looping every 12 s) rising out of a developing JONSWAP background
+    sea.
+  waveLayers:
+    entries:
+    - layer: {fileID: -6795259696503828074}
+      enabled: 1
+      weight: 1
+    - layer: {fileID: -7241132959445621561}
+      enabled: 1
+      weight: 0.8

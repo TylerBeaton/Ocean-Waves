@@ -44,9 +44,39 @@ namespace OceanWaves
                 (CreateGerstner("Storm Cross Swell",
                     new GerstnerWaveComponent(0.9f, 28f, 0.75f, -25f, 0.4f)), 0.7f));
 
+            CreateOrReplacePreset(
+                "Coastal - Shallow TMA",
+                "Finite-depth coastal sea using the TMA spectrum (Hm0_ref = 1.6 m, Tp = 5.5 s, depth = 4.5 m) with shallow-water dispersion and depth-limited energy.",
+                CreateTma("Coastal TMA", hm0: 1.6f, tp: 5.5f, gamma: 3.3f, waterDepth: 4.5f, heading: 15f, spread: 14f, steepness: 0.4f, seed: 707));
+
+            CreateOrReplacePreset(
+                "Coastal - Plunging Beach Surf",
+                "Bathymetry-driven plunging surf (BreakingWaveLayer, TriggerMode = Bathymetry) paired with light shallow TMA chop. Assign SlopedBeachBathymetry (default settings) on OceanSurface to watch waves shoal and arch over the shallow shore.",
+                (CreateBreaking("Beach Plunging Surf",
+                    amplitude: 1.0f, wavelength: 22f, heading: 0f, steepness: 0.7f,
+                    triggerMode: BreakingWaveLayer.BreakingTriggerMode.Bathymetry,
+                    breakingProgress: 0.85f, curlThrow: 2.2f, lipDrop: 0.45f), 1f),
+                (CreateTma("Surf Zone Chop", hm0: 0.8f, tp: 4.0f, gamma: 3.3f, waterDepth: 3.5f, heading: 10f, spread: 10f, steepness: 0.25f, seed: 708), 0.25f));
+
+            CreateOrReplacePreset(
+                "Storm - Deep-Water Breaking Groups",
+                "Open-ocean storm wave groups (BreakingWaveLayer, TriggerMode = SteepnessGroup) traveling at group velocity c/2 and breaking when crests exceed steepness threshold, layered with JONSWAP storm chop.",
+                (CreateBreaking("Storm Group Breakers",
+                    amplitude: 1.1f, wavelength: 20f, heading: 10f, steepness: 0.7f,
+                    triggerMode: BreakingWaveLayer.BreakingTriggerMode.SteepnessGroup,
+                    breakingProgress: 0.85f, curlThrow: 2.0f, lipDrop: 0.4f), 1f),
+                (CreateJonswap("Storm Background Chop", hm0: 1.0f, tp: 4.2f, gamma: 3.3f, heading: 25f, spread: 8f, steepness: 0.35f, seed: 808), 0.35f));
+
+            CreateOrReplacePreset(
+                "Extreme - Draupner Rogue Wave",
+                "NewWave focused 3D rogue wave (crestHeight = 3.5 m focusing at (0,0) at t = 6 s, looping every 24 s) rising out of a developing JONSWAP background sea.",
+                (CreateRogue("Draupner Rogue Packet", crestHeight: 3.5f, focusXZ: Vector2.zero, focusTime: 6.0f, repeatPeriod: 24.0f,
+                    peakPeriod: 5.5f, heading: 0f, spread: 12f, steepness: 0.45f, seed: 909), 1f),
+                (CreateJonswap("Rogue Background Sea", hm0: 1.1f, tp: 5.0f, gamma: 3.3f, heading: 15f, spread: 10f, steepness: 0.3f, seed: 910), 0.8f));
+
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log($"Generated 5 starter Sea State Presets in {DefaultPresetsFolder}.");
+            Debug.Log($"Generated 9 starter Sea State Presets in {DefaultPresetsFolder}.");
         }
 
         internal static SeaStatePreset BuildInMemoryPreset(string name, string description, params (WaveLayer layer, float weight)[] layers)
@@ -150,6 +180,80 @@ namespace OceanWaves
                 elem.FindPropertyRelative("travelHeading").floatValue = components[i].travelHeading;
                 elem.FindPropertyRelative("phaseOffsetRadians").floatValue = components[i].phaseOffsetRadians;
             }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return layer;
+        }
+
+        internal static TmaWaveLayer CreateTma(
+            string name, float hm0, float tp, float gamma, float waterDepth, float heading, float spread, float steepness, int seed)
+        {
+            var layer = ScriptableObject.CreateInstance<TmaWaveLayer>();
+            layer.name = name;
+            using var so = new SerializedObject(layer);
+            so.FindProperty("significantWaveHeight").floatValue = hm0;
+            so.FindProperty("peakPeriod").floatValue = tp;
+            so.FindProperty("peakEnhancement").floatValue = gamma;
+            so.FindProperty("waterDepth").floatValue = waterDepth;
+            so.FindProperty("travelHeading").floatValue = heading;
+            so.FindProperty("directionalSpread").floatValue = spread;
+            so.FindProperty("steepness").floatValue = steepness;
+            so.FindProperty("componentCount").intValue = 32;
+            so.FindProperty("seed").intValue = seed;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return layer;
+        }
+
+        internal static BreakingWaveLayer CreateBreaking(
+            string name,
+            float amplitude,
+            float wavelength,
+            float heading,
+            float steepness,
+            BreakingWaveLayer.BreakingTriggerMode triggerMode,
+            float breakingProgress,
+            float curlThrow,
+            float lipDrop)
+        {
+            var layer = ScriptableObject.CreateInstance<BreakingWaveLayer>();
+            layer.name = name;
+            using var so = new SerializedObject(layer);
+            so.FindProperty("amplitude").floatValue = amplitude;
+            so.FindProperty("wavelength").floatValue = wavelength;
+            so.FindProperty("travelHeading").floatValue = heading;
+            so.FindProperty("steepness").floatValue = steepness;
+            so.FindProperty("triggerMode").enumValueIndex = (int)triggerMode;
+            so.FindProperty("breakingProgress").floatValue = breakingProgress;
+            so.FindProperty("curlThrow").floatValue = curlThrow;
+            so.FindProperty("lipDrop").floatValue = lipDrop;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return layer;
+        }
+
+        internal static RogueWaveLayer CreateRogue(
+            string name,
+            float crestHeight,
+            Vector2 focusXZ,
+            float focusTime,
+            float repeatPeriod,
+            float peakPeriod,
+            float heading,
+            float spread,
+            float steepness,
+            int seed)
+        {
+            var layer = ScriptableObject.CreateInstance<RogueWaveLayer>();
+            layer.name = name;
+            using var so = new SerializedObject(layer);
+            so.FindProperty("crestHeight").floatValue = crestHeight;
+            so.FindProperty("focusPositionXZ").vector2Value = focusXZ;
+            so.FindProperty("focusTime").floatValue = focusTime;
+            so.FindProperty("repeatPeriod").floatValue = repeatPeriod;
+            so.FindProperty("peakPeriod").floatValue = peakPeriod;
+            so.FindProperty("travelHeading").floatValue = heading;
+            so.FindProperty("directionalSpread").floatValue = spread;
+            so.FindProperty("steepness").floatValue = steepness;
+            so.FindProperty("componentCount").intValue = 24;
+            so.FindProperty("seed").intValue = seed;
             so.ApplyModifiedPropertiesWithoutUndo();
             return layer;
         }

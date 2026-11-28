@@ -214,6 +214,32 @@ namespace OceanWaves
             return offset;
         }
 
+        public static Vector3 SampleMeshOffset(
+            Vector2 referenceXZ,
+            float time,
+            SpectralWaveComponent[] components,
+            bool hasHorizontalDisplacement)
+        {
+            float y = 0f;
+            float hx = 0f;
+            float hz = 0f;
+            for (int i = 0; i < components.Length; i++)
+            {
+                ref readonly SpectralWaveComponent c = ref components[i];
+                float phase = c.WaveNumber * (referenceXZ.x * c.Direction.x + referenceXZ.y * c.Direction.y)
+                    - c.AngularFrequency * time
+                    + c.PhaseOffsetRadians;
+                y += c.Amplitude * Mathf.Sin(phase);
+                if (hasHorizontalDisplacement && c.HorizontalAmplitude > 0f)
+                {
+                    float h = c.HorizontalAmplitude * Mathf.Cos(phase);
+                    hx += c.Direction.x * h;
+                    hz += c.Direction.y * h;
+                }
+            }
+            return new Vector3(hx, y, hz);
+        }
+
         public static WaveLayerSample SampleKinematics(
             Vector2 referenceXZ,
             float time,

@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace OceanWaves
@@ -20,6 +21,7 @@ namespace OceanWaves
         private Mesh mesh;
         private Vector3[] samplePositions;
         private Vector3[] vertices;
+        private float[] vertexWaterDepths;
 
         public float NeutralWaterlineY => transform.position.y + baseHeightOffset;
 
@@ -93,17 +95,38 @@ namespace OceanWaves
             Matrix4x4 worldToLocal = transform.worldToLocalMatrix;
             float neutralHeight = transform.position.y + baseHeightOffset;
             float horizontalScale = waveLayers.GetHorizontalScale();
-            for (int index = 0; index < vertices.Length; index++)
+            float fallbackDepth = DefaultWaterDepth;
+            bool hasBathymetry = bathymetry != null;
+
+            waveLayers.PrepareForSampling();
+
+            if (hasBathymetry)
             {
-                Vector3 worldPoint = localToWorld.MultiplyPoint3x4(samplePositions[index]);
-                var referenceXZ = new Vector2(worldPoint.x, worldPoint.z);
-                float waterDepth = bathymetry != null
-                    ? Mathf.Max(0f, bathymetry.SampleWaterDepth(referenceXZ))
-                    : DefaultWaterDepth;
-                worldPoint.y = neutralHeight;
-                worldPoint += waveLayers.SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale, waterDepth);
-                vertices[index] = worldToLocal.MultiplyPoint3x4(worldPoint);
+                if (vertexWaterDepths == null || vertexWaterDepths.Length != vertices.Length)
+                {
+                    vertexWaterDepths = new float[vertices.Length];
+                }
+                for (int index = 0; index < vertices.Length; index++)
+                {
+                    Vector3 worldPoint = localToWorld.MultiplyPoint3x4(samplePositions[index]);
+                    vertexWaterDepths[index] = Mathf.Max(0f, bathymetry.SampleWaterDepth(new Vector2(worldPoint.x, worldPoint.z)));
+                }
             }
+
+            Vector3[] srcPositions = samplePositions;
+            Vector3[] dstVertices = vertices;
+            float[] depths = vertexWaterDepths;
+            WaveLayerStack stack = waveLayers;
+
+            Parallel.For(0, dstVertices.Length, index =>
+            {
+                Vector3 worldPoint = localToWorld.MultiplyPoint3x4(srcPositions[index]);
+                var referenceXZ = new Vector2(worldPoint.x, worldPoint.z);
+                float waterDepth = hasBathymetry ? depths[index] : fallbackDepth;
+                worldPoint.y = neutralHeight;
+                worldPoint += stack.SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale, waterDepth);
+                dstVertices[index] = worldToLocal.MultiplyPoint3x4(worldPoint);
+            });
 
             mesh.SetVertices(vertices);
             mesh.RecalculateNormals();

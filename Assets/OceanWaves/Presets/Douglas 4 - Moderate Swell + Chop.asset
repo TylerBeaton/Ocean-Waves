@@ -1,6 +1,48 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-3744899135011573179
+--- !u!114 &-2204332728237995319
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ee915ec7e3784d66b125774c47d2a1e, type: 3}
+  m_Name: Moderate Wind Chop
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.JonswapWaveLayer
+  travelHeading: 65
+  directionalSpread: 8
+  steepness: 0.35
+  componentCount: 32
+  seed: 404
+  significantWaveHeight: 0.9
+  peakPeriod: 3.8
+  peakEnhancement: 3.3
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a89626455f26a2d4d9fc030c17168709, type: 3}
+  m_Name: Douglas 4 - Moderate Swell + Chop
+  m_EditorClassIdentifier: OceanWaves::OceanWaves.SeaStatePreset
+  description: 'Douglas Sea Scale 4 (Moderate): bimodal sea combining a multi-train
+    Gerstner swell with crossing JONSWAP wind chop.'
+  waveLayers:
+    entries:
+    - layer: {fileID: 7724855222049277975}
+      enabled: 1
+      weight: 1
+    - layer: {fileID: -2204332728237995319}
+      enabled: 1
+      weight: 1
+--- !u!114 &7724855222049277975
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -23,45 +65,3 @@ MonoBehaviour:
     steepness: 0.5
     travelHeading: -35
     phaseOffsetRadians: 1.1
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a89626455f26a2d4d9fc030c17168709, type: 3}
-  m_Name: Douglas 4 - Moderate Swell + Chop
-  m_EditorClassIdentifier: OceanWaves::OceanWaves.SeaStatePreset
-  description: 'Douglas Sea Scale 4 (Moderate): bimodal sea combining a multi-train
-    Gerstner swell with crossing JONSWAP wind chop.'
-  waveLayers:
-    entries:
-    - layer: {fileID: -3744899135011573179}
-      enabled: 1
-      weight: 1
-    - layer: {fileID: 7919189171179741943}
-      enabled: 1
-      weight: 1
---- !u!114 &7919189171179741943
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0ee915ec7e3784d66b125774c47d2a1e, type: 3}
-  m_Name: Moderate Wind Chop
-  m_EditorClassIdentifier: OceanWaves::OceanWaves.JonswapWaveLayer
-  travelHeading: 65
-  directionalSpread: 8
-  steepness: 0.35
-  componentCount: 32
-  seed: 404
-  significantWaveHeight: 0.9
-  peakPeriod: 3.8
-  peakEnhancement: 3.3

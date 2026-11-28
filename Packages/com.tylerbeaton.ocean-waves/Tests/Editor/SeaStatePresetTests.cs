@@ -107,5 +107,49 @@ namespace OceanWaves.Tests
                 Object.DestroyImmediate(chop);
             }
         }
+
+        [Test]
+        public void CoastalBreakingAndRoguePresets_ProduceValidFiniteKinematics()
+        {
+            var tma = SeaStatePresetGenerator.CreateTma("TMA", 1.6f, 5.5f, 3.3f, 4.5f, 15f, 14f, 0.4f, 707);
+            var beachBreaker = SeaStatePresetGenerator.CreateBreaking(
+                "Beach", 1.0f, 22f, 0f, 0.7f, BreakingWaveLayer.BreakingTriggerMode.Bathymetry, 0.85f, 2.2f, 0.45f);
+            var stormBreaker = SeaStatePresetGenerator.CreateBreaking(
+                "Storm", 1.1f, 20f, 10f, 0.7f, BreakingWaveLayer.BreakingTriggerMode.SteepnessGroup, 0.85f, 2.0f, 0.4f);
+            var rogue = SeaStatePresetGenerator.CreateRogue(
+                "Rogue", 3.5f, Vector2.zero, 4.0f, 12.0f, 5.5f, 0f, 12f, 0.45f, 909);
+
+            var pTma = SeaStatePresetGenerator.BuildInMemoryPreset("TMA", "TMA", (tma, 1f));
+            var pBeach = SeaStatePresetGenerator.BuildInMemoryPreset("Beach", "Beach", (beachBreaker, 1f), (tma, 0.25f));
+            var pStorm = SeaStatePresetGenerator.BuildInMemoryPreset("Storm", "Storm", (stormBreaker, 1f));
+            var pRogue = SeaStatePresetGenerator.BuildInMemoryPreset("Rogue", "Rogue", (rogue, 1f));
+
+            var go = new GameObject("NewPresetsSurface");
+            try
+            {
+                var surface = go.AddComponent<OceanSurface>();
+                foreach (var preset in new[] { pTma, pBeach, pStorm, pRogue })
+                {
+                    surface.ApplyPreset(preset);
+                    WaveSample s = surface.Sample(new Vector3(0f, 0f, 0f), 4.0f);
+                    Assert.That(float.IsFinite(s.Height), Is.True, $"Non-finite height in {preset.name}");
+                    Assert.That(s.Normal.magnitude, Is.EqualTo(1f).Within(1e-4f), $"Invalid normal in {preset.name}");
+                    Assert.That(s.Normal.y, Is.GreaterThan(0f), $"Inverted normal in {preset.name}");
+                    Assert.That(float.IsFinite(s.Velocity.sqrMagnitude), Is.True, $"Non-finite velocity in {preset.name}");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(pTma);
+                Object.DestroyImmediate(pBeach);
+                Object.DestroyImmediate(pStorm);
+                Object.DestroyImmediate(pRogue);
+                Object.DestroyImmediate(tma);
+                Object.DestroyImmediate(beachBreaker);
+                Object.DestroyImmediate(stormBreaker);
+                Object.DestroyImmediate(rogue);
+            }
+        }
     }
 }

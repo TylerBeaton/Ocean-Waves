@@ -26,8 +26,14 @@ namespace OceanWaves
             SampleDisplacement(worldXZ, simulationTime);
 
         /// <summary>
+        /// Ensures any lazily generated internal caches (e.g. spectral component tables) are initialized
+        /// on the main thread before parallel mesh evaluation.
+        /// </summary>
+        public virtual void PrepareForSampling() { }
+
+        /// <summary>
         /// Forward 3D mesh displacement at undisplaced reference XZ.
-        /// Overhanging layers override this to return unclamped curling/arching vertex offsets.
+        /// Layers with horizontal motion can override this to compute horizontal and vertical offsets in a single pass.
         /// </summary>
         public virtual Vector3 SampleMeshOffset(Vector2 referenceXZ, float simulationTime, float waterDepth)
         {

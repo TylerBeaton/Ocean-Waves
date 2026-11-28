@@ -52,6 +52,14 @@ namespace OceanWaves
                 : Vector2.zero;
         }
 
+        public override void PrepareForSampling() => EnsureCache();
+
+        public override Vector3 SampleMeshOffset(Vector2 referenceXZ, float simulationTime, float waterDepth)
+        {
+            SpectralWaveComponent[] components = EnsureCache();
+            return SpectralWaveSynthesis.SampleMeshOffset(referenceXZ, simulationTime, components, cachedHorizontalSlopeBound > 0f);
+        }
+
         public override WaveLayerSample SampleKinematics(Vector2 referenceXZ, float simulationTime)
         {
             SpectralWaveComponent[] components = EnsureCache();

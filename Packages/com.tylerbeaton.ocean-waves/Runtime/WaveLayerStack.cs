@@ -42,11 +42,19 @@ namespace OceanWaves
                     : Vector2.zero;
             }
 
-            public Vector3 SampleOverhangMeshOffset(Vector2 referenceXZ, float simulationTime, float waterDepth)
+            public Vector3 SampleMeshOffset(Vector2 referenceXZ, float simulationTime, float waterDepth)
             {
-                return AllowsOverhang
+                return IsActive
                     ? weight * layer.SampleMeshOffset(referenceXZ, simulationTime, waterDepth)
                     : Vector3.zero;
+            }
+
+            public void PrepareForSampling()
+            {
+                if (IsActive)
+                {
+                    layer.PrepareForSampling();
+                }
             }
 
             public WaveLayerSample SampleKinematics(Vector2 coordXZ, float simulationTime, float waterDepth)
@@ -169,32 +177,48 @@ namespace OceanWaves
         internal Vector3 SampleOffsetAtReference(Vector2 referenceXZ, float simulationTime, float horizontalScale) =>
             SampleOffsetAtReference(referenceXZ, simulationTime, horizontalScale, DefaultDeepWaterDepth);
 
-        internal Vector3 SampleOffsetAtReference(Vector2 referenceXZ, float simulationTime, float horizontalScale, float waterDepth)
+        internal void PrepareForSampling()
         {
-            var horizontal = horizontalScale > 0f
-                ? horizontalScale * SampleHorizontalDisplacement(referenceXZ, simulationTime)
-                : Vector2.zero;
-
-            float vertical = 0f;
-            var overhangOffset = Vector3.zero;
             foreach (var entry in entries)
             {
+                entry.PrepareForSampling();
+            }
+        }
+
+        internal Vector3 SampleOffsetAtReference(Vector2 referenceXZ, float simulationTime, float horizontalScale, float waterDepth)
+        {
+            float hx = 0f;
+            float y = 0f;
+            float hz = 0f;
+            float overhangHx = 0f;
+            float overhangHz = 0f;
+
+            for (int i = 0; i < entries.Length; i++)
+            {
+                ref readonly Entry entry = ref entries[i];
                 if (!entry.IsActive)
                 {
                     continue;
                 }
 
+                Vector3 offset = entry.SampleMeshOffset(referenceXZ, simulationTime, waterDepth);
+                y += offset.y;
                 if (entry.AllowsOverhang)
                 {
-                    overhangOffset += entry.SampleOverhangMeshOffset(referenceXZ, simulationTime, waterDepth);
+                    overhangHx += offset.x;
+                    overhangHz += offset.z;
                 }
                 else
                 {
-                    vertical += entry.SampleDisplacement(referenceXZ, simulationTime, waterDepth);
+                    hx += offset.x;
+                    hz += offset.z;
                 }
             }
 
-            return new Vector3(horizontal.x + overhangOffset.x, vertical + overhangOffset.y, horizontal.y + overhangOffset.z);
+            return new Vector3(
+                horizontalScale * hx + overhangHx,
+                y,
+                horizontalScale * hz + overhangHz);
         }
 
         private Vector2 InvertToReferenceXZ(Vector2 worldXZ, float simulationTime, float horizontalScale)
