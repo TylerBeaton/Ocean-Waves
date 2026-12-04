@@ -32,3 +32,18 @@ The starter scene and wave settings were adapted from Ocean Motion's water exper
 Unity checks compared both starter layers against the original water preview, verified weighted composition and live parameter updates, and exercised the Inspector's add, reorder, and remove operations. The combined surface rendered and animated for six seconds in Play Mode.
 
 Gerstner checks preserved the original Sine and JONSWAP sample heights, verified deep-water travel and zero steepness, and compared rendered vertices to fixed-XZ height samples for a high-weight mixed sea. The preset rendered with horizontal and vertical motion for six seconds in Play Mode.
+
+## Water surface shader and debug views
+
+Assign `Assets/OceanWaves/Materials/WaterSurface.mat` (shader **Ocean Waves/Water Surface**) to the surface's MeshRenderer. It shades deep-to-shallow colour, Fresnel environment reflection, sun glint, and foam. The surface mesh carries per-vertex diagnostics: the Jacobian of the horizontal wave mapping, breaking progress from any `BreakingWaveLayer`, and still-water depth. Foam is driven by Jacobian compression plus breaking progress.
+
+Pick **Debug View** on the Ocean Surface Inspector (or set `OceanSurface.ActiveDebugView`) to replace shading with a diagnostic:
+
+| View | Shows |
+| --- | --- |
+| Jacobian | Green = undisturbed (1), yellow to red = crest compression, magenta = folded surface (negative), blue = stretched. White contour = foam threshold, black contour = J = 0 |
+| Breaking Progress | 0 to 1 heat ramp with contour bands at 0.2 steps |
+| Foam Mask | Final foam coverage |
+| Height | Blue below, red above the waterline (range set on the material) |
+| Normal / Slope | World normal, and rise over run as a heat ramp |
+| Water Depth | Still-water depth from bathymetry, shallow = hot |

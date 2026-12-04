@@ -8,6 +8,21 @@ namespace OceanWaves
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public sealed class OceanSurface : MonoBehaviour
     {
+        /// <summary>Visualisations rendered by the Water Surface shader in place of normal shading. Values match the shader's _DebugView enum.</summary>
+        public enum DebugView
+        {
+            Off = 0,
+            Jacobian = 1,
+            BreakingProgress = 2,
+            FoamMask = 3,
+            Height = 4,
+            Normal = 5,
+            Slope = 6,
+            WaterDepth = 7
+        }
+
+        private static readonly int DebugViewId = Shader.PropertyToID("_DebugView");
+
         private const float PatchSize = 72f;
         private const int Resolution = 97;
 
@@ -17,8 +32,16 @@ namespace OceanWaves
         [SerializeField, Tooltip("Draw the seabed bathymetry grid and depth volume in the Scene view when a BathymetryProvider is assigned.")]
         private bool showBathymetryGizmo = true;
         [SerializeField] private WaveLayerStack waveLayers = new WaveLayerStack();
+        [SerializeField, Tooltip("Replace shading with a diagnostic view. Requires the Ocean Waves/Water Surface shader. Jacobian: 1 = flat, below 1 = crest compression, negative = folded surface.")]
+        private DebugView debugView = DebugView.Off;
 
         private MeshFilter meshFilter;
+        private MeshRenderer meshRenderer;
+        private MaterialPropertyBlock propertyBlock;
+        private Vector3[] displacedWorld;
+        private Vector3[] referenceWorld;
+        private Vector2[] diagnosticsA;
+        private Vector2[] diagnosticsB;
         private Mesh mesh;
         private Vector3[] samplePositions;
         private Vector3[] vertices;
@@ -33,6 +56,38 @@ namespace OceanWaves
         public BathymetryProvider Bathymetry => bathymetry;
 
         public int ActiveDisturbanceCount => disturbances.Count;
+
+        public DebugView ActiveDebugView
+        {
+            get => debugView;
+            set
+            {
+                debugView = value;
+                ApplyDebugView();
+            }
+        }
+
+        private void OnValidate() => ApplyDebugView();
+
+        private void ApplyDebugView()
+        {
+            if (meshRenderer == null)
+            {
+                meshRenderer = GetComponent<MeshRenderer>();
+            }
+            if (meshRenderer == null)
+            {
+                return;
+            }
+            if (propertyBlock == null)
+            {
+                propertyBlock = new MaterialPropertyBlock();
+            }
+
+            meshRenderer.GetPropertyBlock(propertyBlock);
+            propertyBlock.SetFloat(DebugViewId, (float)debugView);
+            meshRenderer.SetPropertyBlock(propertyBlock);
+        }
 
         public void SetBathymetryProvider(BathymetryProvider provider) => bathymetry = provider;
 
@@ -175,6 +230,7 @@ namespace OceanWaves
         {
             meshFilter = GetComponent<MeshFilter>();
             BuildGrid();
+            ApplyDebugView();
             Update();
         }
 
@@ -209,6 +265,10 @@ namespace OceanWaves
             float[] depths = vertexWaterDepths;
             WaveLayerStack stack = waveLayers;
             IWaveDisturbance[] activeDisturbances = activeDisturbancesSnapshot;
+            Vector3[] refWorld = referenceWorld;
+            Vector3[] dispWorld = displacedWorld;
+            Vector2[] diagA = diagnosticsA;
+            Vector2[] diagB = diagnosticsB;
 
             Parallel.For(0, dstVertices.Length, index =>
             {
@@ -225,11 +285,23 @@ namespace OceanWaves
                         offset.y += activeDisturbances[d].SampleDisplacement(displacedXZ, simulationTime);
                     }
                 }
+                refWorld[index] = worldPoint;
                 worldPoint += offset;
+                dispWorld[index] = worldPoint;
                 dstVertices[index] = worldToLocal.MultiplyPoint3x4(worldPoint);
+                diagA[index].y = stack.SampleBreakingProgress(referenceXZ, simulationTime, waterDepth);
+                diagB[index].x = waterDepth;
+            });
+
+            // Jacobian needs neighbouring vertices, so it runs after every displaced position is known.
+            Parallel.For(0, dstVertices.Length, index =>
+            {
+                diagA[index].x = WaveGridDiagnostics.ComputeJacobian(refWorld, dispWorld, Resolution, index);
             });
 
             mesh.SetVertices(vertices);
+            mesh.SetUVs(1, diagnosticsA);
+            mesh.SetUVs(2, diagnosticsB);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
         }
@@ -290,6 +362,10 @@ namespace OceanWaves
             vertices = new Vector3[Resolution * Resolution];
             samplePositions = new Vector3[vertices.Length];
             var uvs = new Vector2[vertices.Length];
+            displacedWorld = new Vector3[vertices.Length];
+            referenceWorld = new Vector3[vertices.Length];
+            diagnosticsA = new Vector2[vertices.Length];
+            diagnosticsB = new Vector2[vertices.Length];
             var triangles = new int[(Resolution - 1) * (Resolution - 1) * 6];
             int triangle = 0;
 

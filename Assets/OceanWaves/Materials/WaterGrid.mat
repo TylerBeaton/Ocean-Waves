@@ -19,17 +19,17 @@ Material:
   m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses: []
-  m_LockedProperties:
+  m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
     - _FresnelStrength: 0.12
-    - _GridDensity: 36
+    - _GridDensity: 8
     - _LineWidth: 0.57
     m_Colors:
-    - _BaseColor: {r: 0.026, g: 0.18, b: 0.29, a: 1}
-    - _LineColor: {r: 0.2, g: 0.75, b: 0.98, a: 0.32}
+    - _BaseColor: {r: 0, g: 0.22185287, b: 0.381132, a: 1}
+    - _LineColor: {r: 0, g: 0.51768273, b: 0.735849, a: 0.32}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
