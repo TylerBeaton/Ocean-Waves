@@ -49,6 +49,13 @@ namespace OceanWaves
                     : Vector3.zero;
             }
 
+            public float SampleBreakingProgress(Vector2 referenceXZ, float simulationTime, float waterDepth)
+            {
+                return IsActive && layer is BreakingWaveLayer breaking
+                    ? breaking.EvaluateBreakingProgress(referenceXZ, simulationTime, waterDepth)
+                    : 0f;
+            }
+
             public void PrepareForSampling()
             {
                 if (IsActive)
@@ -162,6 +169,25 @@ namespace OceanWaves
             }
 
             return new WaveSample(neutralHeight + verticalDisplacement, normal, velocity);
+        }
+
+        /// <summary>
+        /// Strongest breaking progress (0 = rolling, 1 = full plunge) among active BreakingWaveLayer entries
+        /// at an undisplaced reference XZ. Returns 0 when no breaking layer is active.
+        /// </summary>
+        public float SampleBreakingProgress(Vector2 referenceXZ, float simulationTime, float waterDepth)
+        {
+            float progress = 0f;
+            if (entries == null)
+            {
+                return progress;
+            }
+
+            for (int i = 0; i < entries.Length; i++)
+            {
+                progress = Mathf.Max(progress, entries[i].SampleBreakingProgress(referenceXZ, simulationTime, waterDepth));
+            }
+            return progress;
         }
 
         internal float GetHorizontalScale()

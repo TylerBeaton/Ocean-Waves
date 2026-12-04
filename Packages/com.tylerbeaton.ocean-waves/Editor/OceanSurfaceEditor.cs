@@ -26,6 +26,7 @@ namespace OceanWaves
             EditorGUILayout.PropertyField(serializedObject.FindProperty("defaultWaterDepth"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("bathymetry"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("showBathymetryGizmo"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("debugView"));
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Wave Layers", EditorStyles.boldLabel);
 
