@@ -23,7 +23,7 @@ namespace OceanWaves.Tests
                     so.FindProperty("resolution").enumValueIndex = 0; // Res64 for fast test readback
                     so.FindProperty("tileSize").floatValue = 16f;
                     so.FindProperty("windSpeed").floatValue = 10f;
-                    so.FindProperty("amplitudeScale").floatValue = 0.001f;
+                    so.FindProperty("amplitudeScale").floatValue = 0.04f;
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
 
@@ -102,6 +102,37 @@ namespace OceanWaves.Tests
             {
                 Object.DestroyImmediate(go);
                 Object.DestroyImmediate(jonswap);
+            }
+        }
+
+        [Test]
+        public void OceanFftDetail_BindsAndClearsMaterialPropertyBlockOnRenderer()
+        {
+            if (!SystemInfo.supportsComputeShaders)
+            {
+                Assert.Ignore("Compute shaders are not supported on this device.");
+            }
+
+            var go = new GameObject("FftRendererBindingTest");
+            try
+            {
+                var renderer = go.AddComponent<MeshRenderer>();
+                var fft = go.AddComponent<OceanFftDetail>();
+                fft.StepSimulation(0.5f);
+
+                var mpb = new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(mpb);
+                Assert.That(mpb.GetFloat("_FftEnabled"), Is.EqualTo(1f).Within(1e-5f));
+                Assert.That(mpb.GetTexture("_FftDisplacementMap"), Is.EqualTo(fft.DisplacementMap));
+                Assert.That(mpb.GetTexture("_FftNormalFoldingMap"), Is.EqualTo(fft.NormalFoldingMap));
+
+                fft.enabled = false;
+                renderer.GetPropertyBlock(mpb);
+                Assert.That(mpb.GetFloat("_FftEnabled"), Is.EqualTo(0f).Within(1e-5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
             }
         }
 

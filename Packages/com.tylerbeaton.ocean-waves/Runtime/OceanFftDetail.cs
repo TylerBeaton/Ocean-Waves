@@ -22,24 +22,43 @@ namespace OceanWaves
 
         private const string DefaultComputePath = "Packages/com.tylerbeaton.ocean-waves/Shaders/OceanFftDetail.compute";
 
+        private static readonly int FftEnabledId = Shader.PropertyToID("_FftEnabled");
+        private static readonly int FftTileSizeId = Shader.PropertyToID("_FftTileSize");
+        private static readonly int FftDisplacementStrengthId = Shader.PropertyToID("_FftDisplacementStrength");
+        private static readonly int FftNormalStrengthId = Shader.PropertyToID("_FftNormalStrength");
+        private static readonly int FftFoamStrengthId = Shader.PropertyToID("_FftFoamStrength");
+        private static readonly int FftDisplacementMapId = Shader.PropertyToID("_FftDisplacementMap");
+        private static readonly int FftNormalFoldingMapId = Shader.PropertyToID("_FftNormalFoldingMap");
+
         [Header("Compute Solver")]
         [SerializeField] private ComputeShader fftComputeShader;
         [SerializeField] private FftResolution resolution = FftResolution.Res128;
         [SerializeField, Min(1f), Tooltip("World-space length (metres) of one repeating FFT detail tile.")]
-        private float tileSize = 18f;
+        private float tileSize = 24f;
 
         [Header("High-Frequency Spectrum")]
         [SerializeField, Min(0.5f), Tooltip("Wind speed driving the Phillips detail spectrum (m/s).")]
-        private float windSpeed = 9f;
+        private float windSpeed = 8.5f;
         [SerializeField, Tooltip("Wind travel direction in degrees clockwise from world +Z toward +X.")]
         private float windHeading = 25f;
         [SerializeField, Min(0f), Tooltip("Phillips spectrum energy scale (controls micro-chop amplitude).")]
-        private float amplitudeScale = 0.0008f;
-        [SerializeField, Range(0f, 2f), Tooltip("Horizontal choppinness factor for sharp micro-crests.")]
-        private float choppiness = 0.85f;
-        [SerializeField, Min(0.001f), Tooltip("Small-wave damping length (metres) to suppress sub-texel noise.")]
-        private float smallWaveCutoff = 0.08f;
+        private float amplitudeScale = 0.04f;
+        [SerializeField, Range(0f, 2f), Tooltip("Horizontal choppiness factor for sharp micro-crests.")]
+        private float choppiness = 0.65f;
+        [SerializeField, Min(0.001f), Tooltip("Small-wave damping length (metres) to suppress sub-texel salt-and-pepper noise.")]
+        private float smallWaveCutoff = 0.28f;
         [SerializeField] private int seed = 1337;
+
+        [Header("Shader Blending")]
+        [SerializeField] private MeshRenderer targetRenderer;
+        [SerializeField, Range(0f, 2f), Tooltip("Visual GPU vertex displacement multiplier (does not affect CPU physics).")]
+        private float displacementStrength = 0.25f;
+        [SerializeField, Range(0f, 2f), Tooltip("Per-pixel GPU normal shimmer strength for sun glint and Fresnel reflections.")]
+        private float normalStrength = 0.45f;
+        [SerializeField, Range(0f, 2f), Tooltip("GPU Jacobian folding contribution to WaterSurface foam.")]
+        private float foamStrength = 0.15f;
+
+        private MaterialPropertyBlock propertyBlock;
 
         private RenderTexture h0Tex;
         private RenderTexture spectrumY;
@@ -73,6 +92,10 @@ namespace OceanWaves
         private void OnEnable()
         {
             TryAssignDefaultShader();
+            if (targetRenderer == null)
+            {
+                targetRenderer = GetComponent<MeshRenderer>();
+            }
             spectrumDirty = true;
             if (CanRunGpuFft())
             {
@@ -100,6 +123,7 @@ namespace OceanWaves
 
         private void OnDisable()
         {
+            ClearRendererBinding();
             ReleaseResources();
         }
 
@@ -158,6 +182,44 @@ namespace OceanWaves
             fftComputeShader.SetTexture(kernelNormals, "_DisplacementInput", displacementMap);
             fftComputeShader.SetTexture(kernelNormals, "_NormalFoldingMap", normalFoldingMap);
             fftComputeShader.Dispatch(kernelNormals, groups, groups, 1);
+
+            ApplyToRenderer();
+        }
+
+        private void ApplyToRenderer()
+        {
+            if (targetRenderer == null)
+            {
+                targetRenderer = GetComponent<MeshRenderer>();
+            }
+            if (targetRenderer == null || !IsReady)
+            {
+                return;
+            }
+
+            propertyBlock ??= new MaterialPropertyBlock();
+            targetRenderer.GetPropertyBlock(propertyBlock);
+            propertyBlock.SetFloat(FftEnabledId, 1f);
+            propertyBlock.SetFloat(FftTileSizeId, TileSize);
+            propertyBlock.SetFloat(FftDisplacementStrengthId, Mathf.Clamp(displacementStrength, 0f, 2f));
+            propertyBlock.SetFloat(FftNormalStrengthId, Mathf.Clamp(normalStrength, 0f, 2f));
+            propertyBlock.SetFloat(FftFoamStrengthId, Mathf.Clamp(foamStrength, 0f, 2f));
+            propertyBlock.SetTexture(FftDisplacementMapId, displacementMap);
+            propertyBlock.SetTexture(FftNormalFoldingMapId, normalFoldingMap);
+            targetRenderer.SetPropertyBlock(propertyBlock);
+        }
+
+        private void ClearRendererBinding()
+        {
+            if (targetRenderer == null)
+            {
+                return;
+            }
+
+            propertyBlock ??= new MaterialPropertyBlock();
+            targetRenderer.GetPropertyBlock(propertyBlock);
+            propertyBlock.SetFloat(FftEnabledId, 0f);
+            targetRenderer.SetPropertyBlock(propertyBlock);
         }
 
         private RenderTexture Run2DIfft(RenderTexture source, int stages, int groups)

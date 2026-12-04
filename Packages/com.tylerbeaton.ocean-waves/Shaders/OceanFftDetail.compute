@@ -207,12 +207,14 @@ void AssembleMaps(uint3 dispatchId : SV_DispatchThreadID)
     if (id.x >= _Resolution || id.y >= _Resolution)
         return;
 
-    // Tessendorf sign permutation (-1)^(x + y) centers DC after centered-k spectrum initialization.
+    // Tessendorf sign permutation (-1)^(x + y) + unitary 1/N normalization so amplitudeScale
+    // stays consistent across 64, 128, and 256 resolutions without blowing up normals or folding.
     float sign = (((id.x + id.y) & 1u) != 0u) ? -1.0 : 1.0;
-    float dy = _FftYTex[id].x * sign;
+    float invN = sign / max((float)_Resolution, 1.0);
+    float dy = _FftYTex[id].x * invN;
     float4 xz = _FftXZTex[id];
-    float dx = xz.x * sign * _Choppiness;
-    float dz = xz.z * sign * _Choppiness;
+    float dx = xz.x * invN * _Choppiness;
+    float dz = xz.z * invN * _Choppiness;
 
     _DisplacementMap[id] = float4(dx, dy, dz, 1.0);
 }

@@ -18,6 +18,15 @@ Shader "Ocean Waves/Water Surface"
         _BreakingFoam("Breaking Foam", Range(0, 1)) = 0.9
         _FoamNoiseScale("Foam Noise Scale", Range(0.05, 4)) = 0.8
 
+        [Header(GPU FFT Detail)]
+        [Toggle] _FftEnabled("Enable GPU FFT Detail", Float) = 0
+        _FftTileSize("FFT Tile Size (m)", Float) = 18
+        _FftDisplacementStrength("FFT Displacement Strength", Range(0, 2)) = 0.45
+        _FftNormalStrength("FFT Normal Strength", Range(0, 2)) = 0.8
+        _FftFoamStrength("FFT Folding Foam Strength", Range(0, 2)) = 0.35
+        [HideInInspector] _FftDisplacementMap("FFT Displacement Map", 2D) = "black" {}
+        [HideInInspector] _FftNormalFoldingMap("FFT Normal Folding Map", 2D) = "bump" {}
+
         [Header(Debug)]
         [Enum(Off,0,Jacobian,1,Breaking Progress,2,Foam Mask,3,Height,4,Normal,5,Slope,6,Water Depth,7)] _DebugView("Debug View", Float) = 0
         _DebugHeightRange("Height Range (m)", Range(0.1, 10)) = 2
@@ -73,6 +82,11 @@ Shader "Ocean Waves/Water Surface"
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
+            TEXTURE2D(_FftDisplacementMap);
+            SAMPLER(sampler_FftDisplacementMap);
+            TEXTURE2D(_FftNormalFoldingMap);
+            SAMPLER(sampler_FftNormalFoldingMap);
+
             CBUFFER_START(UnityPerMaterial)
                 float4 _DeepColor;
                 float4 _ShallowColor;
@@ -86,6 +100,11 @@ Shader "Ocean Waves/Water Surface"
                 float _FoamSoftness;
                 float _BreakingFoam;
                 float _FoamNoiseScale;
+                float _FftEnabled;
+                float _FftTileSize;
+                float _FftDisplacementStrength;
+                float _FftNormalStrength;
+                float _FftFoamStrength;
                 float _DebugView;
                 float _DebugHeightRange;
                 float _DebugSlopeRange;
@@ -99,9 +118,16 @@ Shader "Ocean Waves/Water Surface"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-                VertexPositionInputs positions = GetVertexPositionInputs(input.positionOS.xyz);
-                output.positionCS = positions.positionCS;
-                output.positionWS = positions.positionWS;
+                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                if (_FftEnabled > 0.5 && _FftDisplacementStrength > 0.0001)
+                {
+                    float2 fftUV = positionWS.xz / max(_FftTileSize, 0.1);
+                    float3 fftDisp = SAMPLE_TEXTURE2D_LOD(_FftDisplacementMap, sampler_FftDisplacementMap, fftUV, 0).xyz;
+                    positionWS += fftDisp * _FftDisplacementStrength;
+                }
+
+                output.positionCS = TransformWorldToHClip(positionWS);
+                output.positionWS = positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.waveData = float3(input.waveData.x, input.waveData.y, input.depthData.x);
                 return output;
@@ -227,6 +253,18 @@ Shader "Ocean Waves/Water Surface"
                 UNITY_SETUP_INSTANCE_ID(input);
 
                 float3 normalWS = normalize(input.normalWS);
+                float jacobian = input.waveData.x;
+                float breaking = input.waveData.y;
+                float depth = input.waveData.z;
+
+                if (_FftEnabled > 0.5)
+                {
+                    float2 fftUV = input.positionWS.xz / max(_FftTileSize, 0.1);
+                    float4 fftNF = SAMPLE_TEXTURE2D(_FftNormalFoldingMap, sampler_FftNormalFoldingMap, fftUV);
+                    normalWS = normalize(normalWS + float3(fftNF.x, 0.0, fftNF.z) * _FftNormalStrength);
+                    jacobian -= fftNF.a * _FftFoamStrength;
+                }
+
                 if (!isFrontFace)
                 {
                     normalWS = -normalWS;
@@ -234,12 +272,10 @@ Shader "Ocean Waves/Water Surface"
 
                 if (_DebugView > 0.5)
                 {
-                    return half4(DebugColor(input, normalWS), 1.0);
+                    Varyings debugInput = input;
+                    debugInput.waveData.x = jacobian;
+                    return half4(DebugColor(debugInput, normalWS), 1.0);
                 }
-
-                float jacobian = input.waveData.x;
-                float breaking = input.waveData.y;
-                float depth = input.waveData.z;
 
                 float3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 Light mainLight = GetMainLight();
