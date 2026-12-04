@@ -31,13 +31,13 @@ Material:
     - _DebugHeightRange: 2
     - _DebugSlopeRange: 1
     - _DebugView: 0
-    - _FoamJacobian: 0.6
+    - _FoamJacobian: 0.45
     - _FoamNoiseScale: 0.8
-    - _FoamSoftness: 0.25
-    - _ReflectionStrength: 1
+    - _FoamSoftness: 0.22
+    - _ReflectionStrength: 0.85
     - _ScatterDepth: 8
-    - _Smoothness: 0.92
-    - _SpecularStrength: 2
+    - _Smoothness: 0.88
+    - _SpecularStrength: 1.5
     m_Colors:
     - _DeepColor: {r: 0.01, g: 0.1, b: 0.2, a: 1}
     - _FoamColor: {r: 0.93, g: 0.97, b: 1, a: 1}

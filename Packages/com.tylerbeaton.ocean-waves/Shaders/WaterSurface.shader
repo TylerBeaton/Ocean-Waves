@@ -134,10 +134,15 @@ Shader "Ocean Waves/Water Surface"
                 float compression = saturate((_FoamJacobian - jacobian) / max(_FoamSoftness, 0.001));
                 float breakingFoam = breaking * _BreakingFoam * saturate(0.35 + compression);
                 float coverage = saturate(compression + breakingFoam);
+                if (coverage <= 0.001)
+                {
+                    return 0.0;
+                }
                 float noise = ValueNoise(positionWS.xz * _FoamNoiseScale * 4.0) * 0.6
                             + ValueNoise(positionWS.xz * _FoamNoiseScale * 11.0) * 0.4;
-                // Noise breaks up the thin edge of the foam without eroding fully covered areas.
-                return saturate((coverage - (1.0 - coverage) * (noise - 0.5)) * 1.2 - 0.1 * (1.0 - coverage));
+                // Noise breaks up thin foam edges without spawning static blotches where coverage is zero.
+                float edgeBreakup = saturate((coverage - (1.0 - coverage) * noise * 0.65) * 1.35);
+                return edgeBreakup * smoothstep(0.0, 0.1, coverage);
             }
 
             float3 HeatRamp(float t)
