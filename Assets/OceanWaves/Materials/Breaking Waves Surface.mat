@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Breaking Waves Surface
+  m_Shader: {fileID: 4800000, guid: 3c9b7e2a5d1f4a86b0e47d2c91a8f365, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _FoamTrailTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BreakingFoam: 0.551
+    - _CrestScatter: 0.85
+    - _DebugDepthRange: 20
+    - _DebugHeightRange: 2
+    - _DebugSlopeRange: 1
+    - _DebugView: 0
+    - _DetailNormalScale: 0.85
+    - _DetailNormalSpeed: 0.75
+    - _DetailNormalStrength: 0.22
+    - _FoamBubbleAmount: 1
+    - _FoamJacobian: 0.734
+    - _FoamLaceSharpness: 0.242
+    - _FoamNoiseScale: 0.56
+    - _FoamSoftness: 0.285
+    - _FoamTrailStrength: 0.32
+    - _FoamWarpScale: 0.52
+    - _FoamWarpStrength: 1.23
+    - _ReflectionStrength: 1
+    - _ScatterDepth: 6.8
+    - _Smoothness: 0.94
+    - _SpecularStrength: 2.6
+    m_Colors:
+    - _DeepColor: {r: 0.056710534, g: 0.26565993, b: 0.509434, a: 1}
+    - _FoamColor: {r: 0.92, g: 0.96, b: 0.99, a: 1}
+    - _ScatterColor: {r: 0.1224706, g: 0.6301887, b: 0.5778467, a: 1}
+    - _ShallowColor: {r: 0.062264074, g: 0.48797166, b: 0.5999999, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
