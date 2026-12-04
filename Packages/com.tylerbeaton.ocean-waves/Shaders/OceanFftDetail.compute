@@ -1,0 +1,256 @@
+#pragma kernel InitSpectrum
+#pragma kernel UpdateSpectrum
+#pragma kernel FftHorizontal
+#pragma kernel FftVertical
+#pragma kernel AssembleMaps
+#pragma kernel ComputeNormalsAndFolding
+
+static const float PI = 3.14159265359;
+static const float TWO_PI = 6.28318530718;
+static const float GRAVITY = 9.81;
+
+uint _Resolution;
+float _TileSize;
+float _WindSpeed;
+float2 _WindDirection;
+float _AmplitudeScale;
+float _Choppiness;
+float _SmallWaveCutoff;
+float _SimulationTime;
+uint _Seed;
+uint _Stage;
+
+RWTexture2D<float4> _H0Tex;
+RWTexture2D<float4> _SpectrumY;
+RWTexture2D<float4> _SpectrumXZ;
+
+Texture2D<float4> _FftInput;
+RWTexture2D<float4> _FftOutput;
+
+Texture2D<float4> _FftYTex;
+Texture2D<float4> _FftXZTex;
+RWTexture2D<float4> _DisplacementMap;
+
+Texture2D<float4> _DisplacementInput;
+RWTexture2D<float4> _NormalFoldingMap;
+
+uint HashUint(uint x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+float HashFloat01(uint2 id, uint salt)
+{
+    uint h = HashUint(id.x * 1973u + id.y * 9277u + salt * 26699u + _Seed * 104729u);
+    return max((h & 0x00FFFFFFu) / 16777216.0, 1e-6);
+}
+
+float2 GaussianRandom(uint2 id)
+{
+    float u1 = HashFloat01(id, 1u);
+    float u2 = HashFloat01(id, 2u);
+    float r = sqrt(-2.0 * log(u1));
+    float theta = TWO_PI * u2;
+    return float2(r * cos(theta), r * sin(theta));
+}
+
+float2 ComplexMul(float2 a, float2 b)
+{
+    return float2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
+float2 WaveVector(uint2 id)
+{
+    int halfN = (int)(_Resolution >> 1);
+    float2 n = float2((int)id.x - halfN, (int)id.y - halfN);
+    return n * (TWO_PI / max(_TileSize, 0.1));
+}
+
+[numthreads(8, 8, 1)]
+void InitSpectrum(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 id = dispatchId.xy;
+    if (id.x >= _Resolution || id.y >= _Resolution)
+        return;
+
+    float2 kVec = WaveVector(id);
+    float kLen = length(kVec);
+    if (kLen < 1e-4)
+    {
+        _H0Tex[id] = float4(0, 0, 0, 0);
+        return;
+    }
+
+    float kLen2 = kLen * kLen;
+    float kLen4 = kLen2 * kLen2;
+    float2 kDir = kVec / kLen;
+    float windDot = dot(kDir, normalize(_WindDirection));
+
+    float L = (_WindSpeed * _WindSpeed) / GRAVITY;
+    float L2 = max(L * L, 1e-4);
+    float smallDamp = exp(-kLen2 * _SmallWaveCutoff * _SmallWaveCutoff);
+
+    // Phillips spectrum with directional wind alignment and capillary high-frequency cutoff.
+    float phillips = _AmplitudeScale * (exp(-1.0 / (kLen2 * L2)) / kLen4) * (windDot * windDot) * smallDamp;
+    // Suppress waves traveling directly against the wind while keeping natural cross-chop.
+    if (windDot < 0.0)
+        phillips *= 0.25;
+
+    float2 xi = GaussianRandom(id);
+    float2 h0 = xi * sqrt(max(phillips, 0.0) * 0.5);
+    _H0Tex[id] = float4(h0, 0, 0);
+}
+
+[numthreads(8, 8, 1)]
+void UpdateSpectrum(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 id = dispatchId.xy;
+    if (id.x >= _Resolution || id.y >= _Resolution)
+        return;
+
+    float2 kVec = WaveVector(id);
+    float kLen = length(kVec);
+    if (kLen < 1e-4)
+    {
+        _SpectrumY[id] = float4(0, 0, 0, 0);
+        _SpectrumXZ[id] = float4(0, 0, 0, 0);
+        return;
+    }
+
+    uint2 negId = uint2((_Resolution - id.x) % _Resolution, (_Resolution - id.y) % _Resolution);
+    float2 h0 = _H0Tex[id].xy;
+    float2 h0Neg = _H0Tex[negId].xy;
+    float2 h0Conj = float2(h0Neg.x, -h0Neg.y);
+
+    float omega = sqrt(GRAVITY * kLen);
+    float phase = omega * _SimulationTime;
+    float c = cos(phase);
+    float s = sin(phase);
+
+    // H(k, t) = h0(k) * exp(i*w*t) + conj(h0(-k)) * exp(-i*w*t)
+    float2 hkt = ComplexMul(h0, float2(c, s)) + ComplexMul(h0Conj, float2(c, -s));
+
+    // Horizontal chop displacement in frequency space: D_xz(k, t) = -i * (k_vec / |k|) * H(k, t).
+    // Multiplying complex (a, b) by -i gives (b, -a).
+    float2 minusIH = float2(hkt.y, -hkt.x);
+    float2 kHat = kVec / kLen;
+
+    _SpectrumY[id] = float4(hkt, 0, 0);
+    _SpectrumXZ[id] = float4(minusIH * kHat.x, minusIH * kHat.y);
+}
+
+// Stockham autosort radix-2 1D Inverse FFT along X (handles 2 packed complex channels in .xy and .zw).
+[numthreads(8, 8, 1)]
+void FftHorizontal(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 id = dispatchId.xy;
+    if (id.x >= _Resolution || id.y >= _Resolution)
+        return;
+
+    uint halfSize = 1u << _Stage;
+    uint fullSize = halfSize << 1;
+    uint block = id.x >> (_Stage + 1u);
+    uint offset = id.x & (fullSize - 1u);
+    uint j = offset & (halfSize - 1u);
+
+    uint i0 = block * halfSize + j;
+    uint i1 = i0 + (_Resolution >> 1);
+
+    float4 a = _FftInput[uint2(i0, id.y)];
+    float4 b = _FftInput[uint2(i1, id.y)];
+
+    float angle = TWO_PI * (float)offset / (float)fullSize;
+    float2 twiddle = float2(cos(angle), sin(angle));
+
+    float2 res0 = a.xy + ComplexMul(twiddle, b.xy);
+    float2 res1 = a.zw + ComplexMul(twiddle, b.zw);
+    _FftOutput[id] = float4(res0, res1);
+}
+
+// Stockham autosort radix-2 1D Inverse FFT along Y (handles 2 packed complex channels in .xy and .zw).
+[numthreads(8, 8, 1)]
+void FftVertical(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 id = dispatchId.xy;
+    if (id.x >= _Resolution || id.y >= _Resolution)
+        return;
+
+    uint halfSize = 1u << _Stage;
+    uint fullSize = halfSize << 1;
+    uint block = id.y >> (_Stage + 1u);
+    uint offset = id.y & (fullSize - 1u);
+    uint j = offset & (halfSize - 1u);
+
+    uint i0 = block * halfSize + j;
+    uint i1 = i0 + (_Resolution >> 1);
+
+    float4 a = _FftInput[uint2(id.x, i0)];
+    float4 b = _FftInput[uint2(id.x, i1)];
+
+    float angle = TWO_PI * (float)offset / (float)fullSize;
+    float2 twiddle = float2(cos(angle), sin(angle));
+
+    float2 res0 = a.xy + ComplexMul(twiddle, b.xy);
+    float2 res1 = a.zw + ComplexMul(twiddle, b.zw);
+    _FftOutput[id] = float4(res0, res1);
+}
+
+[numthreads(8, 8, 1)]
+void AssembleMaps(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 id = dispatchId.xy;
+    if (id.x >= _Resolution || id.y >= _Resolution)
+        return;
+
+    // Tessendorf sign permutation (-1)^(x + y) centers DC after centered-k spectrum initialization.
+    float sign = (((id.x + id.y) & 1u) != 0u) ? -1.0 : 1.0;
+    float dy = _FftYTex[id].x * sign;
+    float4 xz = _FftXZTex[id];
+    float dx = xz.x * sign * _Choppiness;
+    float dz = xz.z * sign * _Choppiness;
+
+    _DisplacementMap[id] = float4(dx, dy, dz, 1.0);
+}
+
+[numthreads(8, 8, 1)]
+void ComputeNormalsAndFolding(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 id = dispatchId.xy;
+    if (id.x >= _Resolution || id.y >= _Resolution)
+        return;
+
+    uint n = _Resolution;
+    uint xm = (id.x + n - 1u) % n;
+    uint xp = (id.x + 1u) % n;
+    uint zm = (id.y + n - 1u) % n;
+    uint zp = (id.y + 1u) % n;
+
+    float3 dL = _DisplacementInput[uint2(xm, id.y)].xyz;
+    float3 dR = _DisplacementInput[uint2(xp, id.y)].xyz;
+    float3 dD = _DisplacementInput[uint2(id.x, zm)].xyz;
+    float3 dU = _DisplacementInput[uint2(id.x, zp)].xyz;
+
+    float twoCell = 2.0 * (_TileSize / (float)n);
+    float3 dPdx = (dR - dL) / twoCell + float3(1.0, 0.0, 0.0);
+    float3 dPdz = (dU - dD) / twoCell + float3(0.0, 0.0, 1.0);
+
+    // Unity left-handed upward normal: cross(T_z, T_x).
+    float3 normal = normalize(cross(dPdz, dPdx));
+    if (normal.y < 0.0)
+        normal = float3(0.0, 1.0, 0.0);
+
+    // Horizontal Jacobian determinant J = Jxx * Jzz - Jxz * Jzx; folding = saturate(1 - J) for Phase 5 foam masks.
+    float jxx = dPdx.x;
+    float jxz = dPdz.x;
+    float jzx = dPdx.z;
+    float jzz = dPdz.z;
+    float jacobian = jxx * jzz - jxz * jzx;
+    float folding = saturate(1.0 - jacobian);
+
+    _NormalFoldingMap[id] = float4(normal, folding);
+}
