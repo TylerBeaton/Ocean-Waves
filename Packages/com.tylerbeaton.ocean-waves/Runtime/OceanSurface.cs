@@ -18,10 +18,15 @@ namespace OceanWaves
             Height = 4,
             Normal = 5,
             Slope = 6,
-            WaterDepth = 7
+            WaterDepth = 7,
+            FoamTrail = 8
         }
 
         private static readonly int DebugViewId = Shader.PropertyToID("_DebugView");
+        private static readonly int FoamTrailTexId = Shader.PropertyToID("_FoamTrailTex");
+        private static readonly int FoamJacobianId = Shader.PropertyToID("_FoamJacobian");
+        private static readonly int FoamSoftnessId = Shader.PropertyToID("_FoamSoftness");
+        private static readonly int BreakingFoamId = Shader.PropertyToID("_BreakingFoam");
 
         private const float PatchSize = 72f;
         private const int Resolution = 97;
@@ -34,6 +39,12 @@ namespace OceanWaves
         [SerializeField] private WaveLayerStack waveLayers = new WaveLayerStack();
         [SerializeField, Tooltip("Replace shading with a diagnostic view. Requires the Ocean Waves/Water Surface shader. Jacobian: 1 = flat, below 1 = crest compression, negative = folded surface.")]
         private DebugView debugView = DebugView.Off;
+        [SerializeField, Tooltip("Persist and decay foam trails behind passing crests and breakers via a GPU texture (_FoamTrailTex).")]
+        private bool enableFoamTrail = true;
+        [SerializeField, Min(0.1f), Tooltip("Exponential decay time constant (in seconds) for lingering foam trails.")]
+        private float foamTrailDecayTime = 4.5f;
+        [SerializeField, Range(0f, 4f), Tooltip("Lateral spread / diffusion speed of lingering foam trails across the surface.")]
+        private float foamTrailDiffusion = 0.8f;
 
         private MeshFilter meshFilter;
         private MeshRenderer meshRenderer;
@@ -42,6 +53,10 @@ namespace OceanWaves
         private Vector3[] referenceWorld;
         private Vector2[] diagnosticsA;
         private Vector2[] diagnosticsB;
+        private float[] foamTrailCurrent;
+        private float[] foamTrailNext;
+        private byte[] foamTrailPixels;
+        private Texture2D foamTrailTexture;
         private Mesh mesh;
         private Vector3[] samplePositions;
         private Vector3[] vertices;
@@ -86,7 +101,25 @@ namespace OceanWaves
 
             meshRenderer.GetPropertyBlock(propertyBlock);
             propertyBlock.SetFloat(DebugViewId, (float)debugView);
+            if (foamTrailTexture != null)
+            {
+                propertyBlock.SetTexture(FoamTrailTexId, foamTrailTexture);
+            }
             meshRenderer.SetPropertyBlock(propertyBlock);
+        }
+
+        /// <summary>Clears any accumulated persistent foam trail back to zero.</summary>
+        public void ClearFoamTrail()
+        {
+            if (foamTrailCurrent != null)
+            {
+                System.Array.Clear(foamTrailCurrent, 0, foamTrailCurrent.Length);
+            }
+            if (foamTrailNext != null)
+            {
+                System.Array.Clear(foamTrailNext, 0, foamTrailNext.Length);
+            }
+            UploadFoamTrailTexture();
         }
 
         public void SetBathymetryProvider(BathymetryProvider provider) => bathymetry = provider;
@@ -299,11 +332,86 @@ namespace OceanWaves
                 diagA[index].x = WaveGridDiagnostics.ComputeJacobian(refWorld, dispWorld, Resolution, index);
             });
 
+            UpdateFoamTrail(Application.IsPlaying(gameObject) ? Time.deltaTime : 0f);
+
             mesh.SetVertices(vertices);
             mesh.SetUVs(1, diagnosticsA);
             mesh.SetUVs(2, diagnosticsB);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+        }
+
+        private void UpdateFoamTrail(float deltaTime)
+        {
+            if (foamTrailCurrent == null || foamTrailNext == null || foamTrailTexture == null)
+            {
+                return;
+            }
+
+            if (!enableFoamTrail)
+            {
+                System.Array.Clear(foamTrailCurrent, 0, foamTrailCurrent.Length);
+                UploadFoamTrailTexture();
+                return;
+            }
+
+            float jacobianThreshold = 0.48f;
+            float jacobianSoftness = 0.24f;
+            float breakingWeight = 0.6f;
+
+            if (meshRenderer == null)
+            {
+                meshRenderer = GetComponent<MeshRenderer>();
+            }
+            Material mat = meshRenderer != null ? meshRenderer.sharedMaterial : null;
+            if (mat != null)
+            {
+                if (mat.HasProperty(FoamJacobianId)) jacobianThreshold = mat.GetFloat(FoamJacobianId);
+                if (mat.HasProperty(FoamSoftnessId)) jacobianSoftness = mat.GetFloat(FoamSoftnessId);
+                if (mat.HasProperty(BreakingFoamId)) breakingWeight = mat.GetFloat(BreakingFoamId);
+            }
+
+            WaveGridDiagnostics.StepFoamTrail(
+                foamTrailCurrent,
+                foamTrailNext,
+                diagnosticsA,
+                Resolution,
+                deltaTime,
+                jacobianThreshold,
+                jacobianSoftness,
+                breakingWeight,
+                foamTrailDecayTime,
+                foamTrailDiffusion);
+
+            (foamTrailCurrent, foamTrailNext) = (foamTrailNext, foamTrailCurrent);
+            UploadFoamTrailTexture();
+        }
+
+        private void UploadFoamTrailTexture()
+        {
+            if (foamTrailTexture == null || foamTrailCurrent == null || foamTrailPixels == null)
+            {
+                return;
+            }
+
+            WaveGridDiagnostics.PackFoamTrailBytes(foamTrailCurrent, foamTrailPixels);
+            foamTrailTexture.LoadRawTextureData(foamTrailPixels);
+            foamTrailTexture.Apply(false, false);
+
+            if (meshRenderer == null)
+            {
+                meshRenderer = GetComponent<MeshRenderer>();
+            }
+            if (meshRenderer != null)
+            {
+                if (propertyBlock == null)
+                {
+                    propertyBlock = new MaterialPropertyBlock();
+                }
+                meshRenderer.GetPropertyBlock(propertyBlock);
+                propertyBlock.SetTexture(FoamTrailTexId, foamTrailTexture);
+                meshRenderer.SetPropertyBlock(propertyBlock);
+            }
         }
 
         private int PruneAndSnapshotDisturbances(float simulationTime)
@@ -335,6 +443,19 @@ namespace OceanWaves
 
         private void OnDisable()
         {
+            if (foamTrailTexture != null)
+            {
+                if (Application.IsPlaying(gameObject))
+                {
+                    Destroy(foamTrailTexture);
+                }
+                else
+                {
+                    DestroyImmediate(foamTrailTexture);
+                }
+                foamTrailTexture = null;
+            }
+
             if (mesh == null)
             {
                 return;
@@ -366,6 +487,16 @@ namespace OceanWaves
             referenceWorld = new Vector3[vertices.Length];
             diagnosticsA = new Vector2[vertices.Length];
             diagnosticsB = new Vector2[vertices.Length];
+            foamTrailCurrent = new float[vertices.Length];
+            foamTrailNext = new float[vertices.Length];
+            foamTrailPixels = new byte[vertices.Length];
+            foamTrailTexture = new Texture2D(Resolution, Resolution, TextureFormat.R8, false, true)
+            {
+                name = "Ocean Foam Trail",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
             var triangles = new int[(Resolution - 1) * (Resolution - 1) * 6];
             int triangle = 0;
 

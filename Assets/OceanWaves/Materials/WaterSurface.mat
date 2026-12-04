@@ -22,25 +22,47 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _FoamTrailTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _BreakingFoam: 0.9
-    - _CrestScatter: 0.35
+    - _BreakingFoam: 0.502
+    - _CrestScatter: 0.85
     - _DebugDepthRange: 20
     - _DebugHeightRange: 2
     - _DebugSlopeRange: 1
     - _DebugView: 0
-    - _FoamJacobian: 0.45
-    - _FoamNoiseScale: 0.8
-    - _FoamSoftness: 0.22
-    - _ReflectionStrength: 0.85
-    - _ScatterDepth: 8
-    - _Smoothness: 0.88
-    - _SpecularStrength: 1.5
+    - _DetailNormalScale: 0.85
+    - _DetailNormalSpeed: 0.75
+    - _DetailNormalStrength: 0.22
+    - _FoamBlendBias: 0.455
+    - _FoamBlendContrast: 0.05
+    - _FoamBlendScale: 0.34
+    - _FoamBubbleAmount: 1
+    - _FoamCellVariation: 1.66
+    - _FoamJacobian: 0.501
+    - _FoamLaceSharpness: 0.102
+    - _FoamLineWidth: 0.0608
+    - _FoamNoiseScale: 0.39
+    - _FoamScaleA: 0.85
+    - _FoamScaleB: 3.2
+    - _FoamSoftness: 0.152
+    - _FoamTrailCutoff: 0.108
+    - _FoamTrailFalloff: 0.95
+    - _FoamTrailStrength: 0.96
+    - _FoamWarpScale: 1.45
+    - _FoamWarpStrength: 0.29
+    - _ReflectionStrength: 1
+    - _ScatterDepth: 6.8
+    - _Smoothness: 0.94
+    - _SpecularStrength: 2.6
     m_Colors:
-    - _DeepColor: {r: 0.01, g: 0.1, b: 0.2, a: 1}
-    - _FoamColor: {r: 0.93, g: 0.97, b: 1, a: 1}
-    - _ShallowColor: {r: 0.05, g: 0.45, b: 0.5, a: 1}
+    - _DeepColor: {r: 0.056710534, g: 0.26565993, b: 0.509434, a: 1}
+    - _FoamColor: {r: 0.92, g: 0.96, b: 0.99, a: 1}
+    - _ScatterColor: {r: 0.1224706, g: 0.6301887, b: 0.5778467, a: 1}
+    - _ShallowColor: {r: 0.062264074, g: 0.48797166, b: 0.5999999, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

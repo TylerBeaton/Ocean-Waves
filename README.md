@@ -47,3 +47,4 @@ Pick **Debug View** on the Ocean Surface Inspector (or set `OceanSurface.ActiveD
 | Height | Blue below, red above the waterline (range set on the material) |
 | Normal / Slope | World normal, and rise over run as a heat ramp |
 | Water Depth | Still-water depth from bathymetry, shallow = hot |
+| Foam Trail | Persistent decaying foam trail buffer (`_FoamTrailTex`) |

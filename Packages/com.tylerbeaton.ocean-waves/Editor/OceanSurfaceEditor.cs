@@ -27,6 +27,16 @@ namespace OceanWaves
             EditorGUILayout.PropertyField(serializedObject.FindProperty("bathymetry"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("showBathymetryGizmo"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("debugView"));
+            SerializedProperty enableFoamTrailProp = serializedObject.FindProperty("enableFoamTrail");
+            EditorGUILayout.PropertyField(enableFoamTrailProp);
+            if (enableFoamTrailProp.boolValue)
+            {
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    EditorGUILayout.PropertyField(serializedObject.FindProperty("foamTrailDecayTime"));
+                    EditorGUILayout.PropertyField(serializedObject.FindProperty("foamTrailDiffusion"));
+                }
+            }
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Wave Layers", EditorStyles.boldLabel);
 

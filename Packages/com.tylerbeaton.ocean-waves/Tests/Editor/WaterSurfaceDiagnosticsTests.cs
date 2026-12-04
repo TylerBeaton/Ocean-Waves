@@ -70,5 +70,65 @@ namespace OceanWaves.Tests
                 Object.DestroyImmediate(layer);
             }
         }
+
+        [Test]
+        public void FoamTrail_InjectsFromCompressionAndDecaysOverTime()
+        {
+            const int res = 5;
+            var current = new float[res * res];
+            var next = new float[res * res];
+            var diag = new Vector2[res * res];
+            for (int i = 0; i < diag.Length; i++)
+            {
+                diag[i] = new Vector2(1f, 0f);
+            }
+
+            int center = 2 * res + 2;
+            diag[center] = new Vector2(0.1f, 0f); // strongly compressed -> instant foam = 1.0
+
+            WaveGridDiagnostics.StepFoamTrail(current, next, diag, res, 0.1f, 0.48f, 0.24f, 0.6f, 4f, 0f);
+            Assert.That(next[center], Is.EqualTo(1f).Within(1e-4f));
+
+            // Remove compression and step forward 2 seconds with decayTime = 4s -> exp(-0.5) ~ 0.6065.
+            diag[center] = new Vector2(1f, 0f);
+            (current, next) = (next, current);
+            WaveGridDiagnostics.StepFoamTrail(current, next, diag, res, 2f, 0.48f, 0.24f, 0.6f, 4f, 0f);
+            Assert.That(next[center], Is.EqualTo(Mathf.Exp(-0.5f)).Within(1e-4f));
+        }
+
+        [Test]
+        public void FoamTrail_DiffusesIntoAdjacentCells()
+        {
+            const int res = 5;
+            var current = new float[res * res];
+            var next = new float[res * res];
+            var diag = new Vector2[res * res];
+            for (int i = 0; i < diag.Length; i++)
+            {
+                diag[i] = new Vector2(1f, 0f);
+            }
+
+            int center = 2 * res + 2;
+            int right = 2 * res + 3;
+            current[center] = 1f;
+
+            WaveGridDiagnostics.StepFoamTrail(current, next, diag, res, 0.5f, 0.48f, 0.24f, 0.6f, 10f, 1f);
+            Assert.That(next[right], Is.GreaterThan(0.05f));
+            Assert.That(next[center], Is.LessThan(1f));
+        }
+
+        [Test]
+        public void FoamTrail_PackBytesClampsToValidRange()
+        {
+            var trail = new[] { -0.2f, 0f, 0.5f, 1f, 1.5f };
+            var bytes = new byte[trail.Length];
+            WaveGridDiagnostics.PackFoamTrailBytes(trail, bytes);
+
+            Assert.That(bytes[0], Is.EqualTo(0));
+            Assert.That(bytes[1], Is.EqualTo(0));
+            Assert.That(bytes[2], Is.EqualTo(128));
+            Assert.That(bytes[3], Is.EqualTo(255));
+            Assert.That(bytes[4], Is.EqualTo(255));
+        }
     }
 }

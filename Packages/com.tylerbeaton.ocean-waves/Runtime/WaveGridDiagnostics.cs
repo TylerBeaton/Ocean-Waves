@@ -41,6 +41,75 @@ namespace OceanWaves
             return dispDet / refDet;
         }
 
+        /// <summary>
+        /// Advances the persistent foam trail buffer by one time step: diffuses slightly into 4-neighbours,
+        /// decays exponentially over <paramref name="decayTime"/> seconds, and injects new foam from
+        /// Jacobian compression and breaking progress.
+        /// </summary>
+        public static void StepFoamTrail(
+            float[] currentTrail,
+            float[] nextTrail,
+            Vector2[] diagnosticsA,
+            int resolution,
+            float deltaTime,
+            float jacobianThreshold,
+            float jacobianSoftness,
+            float breakingWeight,
+            float decayTime,
+            float diffusion)
+        {
+            float safeSoftness = Mathf.Max(jacobianSoftness, 0.001f);
+            bool advance = deltaTime > 0f;
+            float decay = advance && decayTime > 1e-4f ? Mathf.Exp(-deltaTime / decayTime) : 0f;
+            float diffuseT = advance ? Mathf.Clamp01(diffusion * deltaTime) : 0f;
+
+            for (int row = 0; row < resolution; row++)
+            {
+                int rowOffset = row * resolution;
+                int r0 = row > 0 ? row - 1 : 0;
+                int r1 = row < resolution - 1 ? row + 1 : resolution - 1;
+                int downOffset = r0 * resolution;
+                int upOffset = r1 * resolution;
+
+                for (int col = 0; col < resolution; col++)
+                {
+                    int idx = rowOffset + col;
+                    Vector2 diag = diagnosticsA[idx];
+                    float compression = Mathf.Clamp01((jacobianThreshold - diag.x) / safeSoftness);
+                    float breakingFoam = diag.y * breakingWeight * Mathf.Clamp01(0.25f + compression);
+                    float instant = Mathf.Clamp01(compression + breakingFoam);
+
+                    if (!advance)
+                    {
+                        nextTrail[idx] = instant;
+                        continue;
+                    }
+
+                    int c0 = col > 0 ? col - 1 : 0;
+                    int c1 = col < resolution - 1 ? col + 1 : resolution - 1;
+                    float avgNeighbors = 0.25f * (
+                        currentTrail[rowOffset + c0]
+                        + currentTrail[rowOffset + c1]
+                        + currentTrail[downOffset + col]
+                        + currentTrail[upOffset + col]);
+
+                    float persisted = Mathf.Lerp(currentTrail[idx], avgNeighbors, diffuseT) * decay;
+                    nextTrail[idx] = Mathf.Clamp01(Mathf.Max(persisted, instant));
+                }
+            }
+        }
+
+        /// <summary>Packs a 0..1 float foam trail buffer into 8-bit R8 bytes for GPU upload.</summary>
+        public static void PackFoamTrailBytes(float[] trail, byte[] dstBytes)
+        {
+            int count = trail.Length;
+            for (int i = 0; i < count; i++)
+            {
+                float v = trail[i];
+                dstBytes[i] = v <= 0f ? (byte)0 : (v >= 1f ? (byte)255 : (byte)(v * 255f + 0.5f));
+            }
+        }
+
         private static Vector2 XZ(Vector3 v) => new Vector2(v.x, v.z);
     }
 }
