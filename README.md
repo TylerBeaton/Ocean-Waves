@@ -2,6 +2,22 @@
 
 A standalone Unity sandbox for building and comparing ocean wave fields. The preview shows a 72 m water patch with a grid material and fixed camera. It uses Unity 6000.5.7f1 and URP 17.5.0.
 
+## Goal
+
+This project is intended to explore creating a package for Unity. And with that, I figured why not try and create a suite of tools for creating waves that are both deterministic and vice-versa. It includes various spectra that can be combined in a layer-based system with parameter controls that can be queued such as in a timeline for repeatable scenarios or events.
+
+Rendering and visual effects (particles...etc) will be an important part of this project however it is secondary to the geometry and interaction of the waves themselves.
+
+## AI-Assisted Development (Updated)
+
+I use AI-assisted tools throughout Ocean Waves to help plan and coordinate milestones, research technical questions, compare possible approaches, develop and review code, and maintain project documentation.
+
+AI is particularly useful as a technical collaborator and auditor. It helps me challenge assumptions, inspect code, identify missing tests, compare documentation with the implementation, and highlight potential risks involving physics, control systems, hardware, power, and safety.
+
+Whether code is written directly by me or developed with AI assistance, I am responsible for every change I accept into this project. I review AI-assisted code, ensure that I understand it, and evaluate it against the same standards of correctness, quality, safety, and maintainability as any other contribution.
+
+AI output is treated as a recommendation or hypothesis—not as proof that something works. Final design decisions remain human decisions, and hands-on testing in Unity or on physical hardware is required before a milestone is considered complete. AI-generated conclusions do not replace testing, measurements, engineering judgment, physical validation, or safe operating limits.
+
 ## Try the wave layers
 
 1. Add this project in Unity Hub and open `Assets/OceanWaves/Scenes/OceanWaves.unity`.
